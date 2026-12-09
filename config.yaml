@@ -1,0 +1,17 @@
+# Tunable settings. evals/tune.py searches these against the gold set;
+# change them only with an eval run to back the change.
+model:
+  coach: claude-sonnet-5-5        # writes the plain-language explanations
+  judge: claude-opus-5-5          # scores coach output in evals (optional)
+  max_tokens: 1500
+match:
+  min_title_score: 90             # fuzzy title similarity (0-100) to keep a candidate
+  writer_weight: 0.35             # share of the match score that comes from writer names
+  confident_score: 92             # at or above: confident match
+  same_work_year_window: 2        # exact-title records this many years apart = same song
+public_domain:
+  term_years: 95                  # US works published before 1978: protected 95 years
+records:
+  duckdb_path: data/records.duckdb
+  table: music_registrations
+prompt_version: coach_v1

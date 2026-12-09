@@ -1,0 +1,21 @@
+test_id,title,writers,year,expected_status,category,expected_registration_numbers,notes
+T01,Smells Like Teen Spirit,Kurt Cobain; Dave Grohl; Krist Novoselic,1991,registered,Registered,PA0000541273,Song registered 1991-10-08.
+T02,Purple Rain,Prince Rogers Nelson,1984,registered,Registered,PA0000217254; PAu000613664,"Two 1984 registrations (unpublished, then published)."
+T03,Shake It Off,Taylor Swift; Max Martin; Shellback,2014,registered,Registered,PA0001911732,A 2020 cover recording by another artist must not count as this song's recording.
+T04,Old Town Road,Montero Hill (Lil Nas X),2019,registered,Registered,PA0002189628,The 2021 remix (PA0002334669) is a different work.
+T05,Uptown Funk,Mark Ronson; Bruno Mars,2014,registered,Registered,PA0001929727; PA0001974777; PA0001935952,Co-publishers each registered; also a sound recording SR0000765954.
+T06,Rolling in the Deep,Adele Adkins; Paul Epworth,2010,registered,Registered,PA0001734596; PA0001734866,Two publisher registrations in 2011.
+T07,Happy,Pharrell Williams,2013,possible_match,Registered (ambiguous),PA0001997701 (likely),Common title; two registrations 5 years apart with no writer named. Expect 'please confirm'.
+T08,Jolene,Dolly Parton,1973,renewal_found,Edge case: pre-1978,RE0000920009; RE0000918730,"Post-1977 data holds renewals of the recording, not the 1973 song registration."
+T09,Take Me Out to the Ball Game,Jack Norworth; Albert Von Tilzer,1908,public_domain,Public domain,none for original,Later arrangements are registered.
+T10,"Shine On, Harvest Moon",Nora Bayes; Jack Norworth,1908,public_domain,Public domain,none for original,Arrangements and arrangement renewals only.
+T11,I Got Rhythm,George Gershwin; Ira Gershwin,1930,public_domain,Public domain,none for original,"Entered the US public domain on Jan 1, 2026."
+T12,Swanee,George Gershwin; Irving Caesar,1919,public_domain,Public domain,none for original,Arrangements only.
+T13,St. Louis Blues,W. C. Handy,1914,public_domain,Public domain,none for original,An unrelated overture must not match.
+T14,Rain Over Ballard Locks,Mira Delacroix (fictional),2025,not_found,Synthetic,none,Fictional song.
+T15,Cedar Smoke Lullaby,Tomas Ngata-Reyes (fictional),2024,not_found,Synthetic,none,Fictional song.
+T16,Northbound on the 405,Juniper Vale (fictional),2025,not_found,Synthetic,none,Fictional song.
+T17,Paper Lanterns in Fremont,Ana Okafor-Lind (fictional),2023,not_found,Synthetic,none,Fictional song.
+T18,Last Ferry to Bainbridge,Dev Ramanathan; Lia Quist (fictional),2025,not_found,Synthetic,none,Fictional song.
+T19,Smells Like Team Spirit,Rowan Ellery (fictional),2025,not_found,Near-miss,none,Must NOT match T01.
+T20,Purple Rains,Sasha Merriwether (fictional),2025,not_found,Near-miss,none,Must NOT match T02.

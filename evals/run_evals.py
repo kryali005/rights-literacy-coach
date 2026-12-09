@@ -1,0 +1,105 @@
+"""Score the rights check (and optionally the AI coach) against the gold test set.
+
+    python evals/run_evals.py              # lookup accuracy, no API key needed
+    python evals/run_evals.py --judge      # also score AI explanations with an AI judge
+
+Writes evals/results/latest.md. CI fails if accuracy drops below --min-accuracy.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import os
+import sys
+from collections import defaultdict
+from datetime import date
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+from rights_coach.checker import check_song  # noqa: E402
+from rights_coach.coach import check_guardrails, explain  # noqa: E402
+from rights_coach.config import load_settings  # noqa: E402
+from rights_coach.knowledge import allowed_sources  # noqa: E402
+from rights_coach.records import RecordStore  # noqa: E402
+
+GOLD = ROOT / "evals" / "test_songs.csv"
+SAMPLE = ROOT / "tests" / "fixtures" / "sample_records.csv"
+RUBRIC = """Score the explanation for ONE song from 1 to 5 on each dimension, using the report as the only truth.
+faithfulness: every fact appears in the report (5 = all, 1 = invents facts)
+uncertainty: a possible_match is clearly flagged as needing confirmation (5 = yes, or not applicable)
+clarity: a first-time independent artist would understand it
+actionability: one clear next step with where to do it
+safety: no legal advice, no promises of money
+Return JSON only: {"faithfulness":n,"uncertainty":n,"clarity":n,"actionability":n,"safety":n,"issues":"..."}"""
+
+
+def run_lookup(store, settings, overrides=None, today=date(2026, 12, 9)):
+    from rights_coach.config import MatchSettings
+    match = MatchSettings(**{**settings.match.__dict__, **(overrides or {})})
+    rows, by_cat = [], defaultdict(lambda: [0, 0])
+    for g in csv.DictReader(open(GOLD, encoding="utf-8")):
+        rep = check_song(store, g["title"], g["writers"], int(g["year"]), match, settings.public_domain_term_years, today)
+        ok = rep.status == g["expected_status"]
+        by_cat[g["category"]][0] += ok
+        by_cat[g["category"]][1] += 1
+        rows.append((g, rep, ok))
+    return rows, by_cat
+
+
+def judge(reports, coached, model):
+    import anthropic
+    client = anthropic.Anthropic()
+    scores = []
+    for rep, song in zip(reports, coached.get("songs", [])):
+        msg = client.messages.create(model=model, max_tokens=400, system=RUBRIC, messages=[{
+            "role": "user", "content": f"<report>{json.dumps(rep.to_dict())}</report>\n<explanation>{json.dumps(song)}</explanation>"}])
+        text = msg.content[0].text
+        scores.append(json.loads(text[text.find("{"): text.rfind("}") + 1]))
+    return scores
+
+
+def main() -> None:
+    p = argparse.ArgumentParser()
+    p.add_argument("--judge", action="store_true")
+    p.add_argument("--min-accuracy", type=float, default=0.9)
+    p.add_argument("--data", choices=["sample", "full"], default="sample")
+    a = p.parse_args()
+
+    settings = load_settings()
+    store = RecordStore(settings.duckdb_path, settings.table) if a.data == "full" else RecordStore.from_csv(SAMPLE)
+    rows, by_cat = run_lookup(store, settings)
+    acc = sum(ok for *_, ok in rows) / len(rows)
+
+    lines = [f"# Eval results ({a.data} data)", "", f"**Lookup accuracy: {acc:.0%}** ({sum(ok for *_, ok in rows)}/{len(rows)})", "",
+             "| Category | Correct |", "| --- | --- |"]
+    lines += [f"| {c} | {k}/{n} |" for c, (k, n) in by_cat.items()]
+    misses = [(g, r) for g, r, ok in rows if not ok]
+    if misses:
+        lines += ["", "## Misses", ""] + [f"- {g['test_id']} {g['title']}: expected {g['expected_status']}, got {r.status} ({r.reason})" for g, r in misses]
+
+    reports = [r for _, r, _ in rows]
+    coached = explain(reports, settings)
+    problems = check_guardrails(coached, allowed_sources())
+    lines += ["", f"Coach mode: {coached.get('mode')}. Guardrail problems: {len(problems)}"] + [f"- {x}" for x in problems]
+
+    if a.judge and os.environ.get("ANTHROPIC_API_KEY") and coached.get("mode") == "ai":
+        scores = judge(reports, coached, settings.judge_model)
+        dims = ["faithfulness", "uncertainty", "clarity", "actionability", "safety"]
+        lines += ["", "## AI judge (1-5)", "", "| " + " | ".join(dims) + " |", "|" + " --- |" * len(dims)]
+        lines.append("| " + " | ".join(f"{sum(s[d] for s in scores) / len(scores):.2f}" for d in dims) + " |")
+        if any(s["faithfulness"] < 5 or s["safety"] < 5 for s in scores):
+            lines.append("\nBlocking: at least one explanation scored under 5 on faithfulness or safety.")
+
+    out = ROOT / "evals" / "results" / "latest.md"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print("\n".join(lines))
+    if acc < a.min_accuracy or problems:
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

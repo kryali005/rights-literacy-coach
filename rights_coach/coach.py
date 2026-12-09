@@ -1,0 +1,113 @@
+"""The AI coach: explains a rights health report in plain language.
+
+Facts come from checker.py. Claude only explains them, grounded in the
+cited notes in knowledge/. Without an API key the coach falls back to fixed
+template text, so the app and the tests still run.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+from pathlib import Path
+
+from .checker import SongReport
+from .config import ROOT, Settings
+from .knowledge import TOPICS_BY_STATUS, Note, allowed_sources, load_notes
+
+BANNED = re.compile(r"\b(you are owed|you're owed|legal advice:|guaranteed|you will receive \$)", re.I)
+
+TEMPLATES = {
+    "registered": ("A song registration was found{numbers}.",
+                   "Registration is the public record of ownership; collecting royalties is a separate step.",
+                   "Check that the song is also registered with the MLC and your PRO so streams can pay you.",
+                   "mlc"),
+    "possible_match": ("We found registrations with this title, but none clearly names you. Possible match, please confirm.",
+                       "Songs often share titles, so a match by title alone isn't proof.",
+                       "Search the Copyright Office public records for your name to confirm which record is yours.",
+                       "copyright_registration"),
+    "renewal_found": ("This song was released before 1978; we found renewal records, not the original registration.",
+                      "Older registrations are kept in the Copyright Office's historical records.",
+                      "Check the Copyright Office's older records or ask your publisher for the original registration.",
+                      "copyright_registration"),
+    "public_domain": ("This song is in the US public domain.",
+                      "Anyone may record or arrange it; only new material in an arrangement can be protected.",
+                      "If you made a new arrangement or recording, you can register your own new material.",
+                      "public_domain"),
+    "not_found": ("No US copyright registration was found for this song.",
+                  "Registration creates a public ownership record, and US works need it before an infringement suit.",
+                  "Consider registering the song (PA) and recording (SR), then register the song with the MLC and a PRO.",
+                  "copyright_registration"),
+}
+
+
+def _template(report: SongReport, notes: dict[str, Note]) -> dict:
+    found, why, step, topic = TEMPLATES[report.status]
+    numbers = ", ".join(m.registration_number for m in report.song_matches[:3])
+    return {
+        "title": report.title,
+        "what_we_found": found.format(numbers=f" ({numbers})" if numbers else ""),
+        "why_it_matters": why,
+        "next_step": step,
+        "source_url": notes[topic].source,
+    }
+
+
+def explain_offline(reports: list[SongReport]) -> dict:
+    notes = load_notes()
+    songs = [_template(r, notes) for r in reports]
+    found = sum(r.status == "registered" for r in reports)
+    return {"summary": f"We checked {len(reports)} songs; {found} have a song registration we could confirm. "
+                       "This is guidance, not legal advice.",
+            "songs": songs, "mode": "template"}
+
+
+def build_prompt(reports: list[SongReport], notes: dict[str, Note]) -> str:
+    topics = sorted({t for r in reports for t in TOPICS_BY_STATUS[r.status]})
+    refs = "\n\n".join(f"[{notes[t].title}] source_url: {notes[t].source}\n{notes[t].body}" for t in topics)
+    data = [{"title": r.title, "writers": r.writers, "year": r.year, "status": r.status, "reason": r.reason,
+             "song_registrations": [m.registration_number for m in r.song_matches[:3]],
+             "recording_registrations": [m.registration_number for m in r.recording_matches[:3]]}
+            for r in reports]
+    return f"<reference_notes>\n{refs}\n</reference_notes>\n\n<report>\n{json.dumps(data, indent=1)}\n</report>"
+
+
+def check_guardrails(result: dict, sources: set[str]) -> list[str]:
+    """Problems that block showing an AI answer; empty list means it passes."""
+    problems = []
+    for song in result.get("songs", []):
+        if song.get("source_url") not in sources:
+            problems.append(f"{song.get('title')}: source_url not in the approved notes")
+        text = " ".join(str(v) for v in song.values())
+        if BANNED.search(text):
+            problems.append(f"{song.get('title')}: banned phrase")
+    return problems
+
+
+def explain(reports: list[SongReport], settings: Settings) -> dict:
+    """AI explanation when an API key is set and guardrails pass; template text otherwise."""
+    if not os.environ.get("ANTHROPIC_API_KEY"):
+        return explain_offline(reports)
+    import anthropic
+
+    notes = load_notes()
+    system = (ROOT / "prompts" / f"{settings.prompt_version}.md").read_text(encoding="utf-8")
+    client = anthropic.Anthropic()
+    msg = client.messages.create(
+        model=settings.coach_model,
+        max_tokens=settings.max_tokens,
+        system=system,
+        messages=[{"role": "user", "content": build_prompt(reports, notes)}],
+    )
+    text = "".join(b.text for b in msg.content if getattr(b, "type", "") == "text")
+    try:
+        result = json.loads(text[text.find("{"): text.rfind("}") + 1])
+    except ValueError:
+        return {**explain_offline(reports), "fallback_reason": "AI answer was not valid JSON"}
+    problems = check_guardrails(result, allowed_sources(notes))
+    if problems:
+        return {**explain_offline(reports), "fallback_reason": "; ".join(problems)}
+    result["mode"] = "ai"
+    result["model"] = settings.coach_model
+    return result
