@@ -27,7 +27,6 @@ from rights_coach.records import RecordStore  # noqa: E402
 GRID = {
     "min_title_score": [85, 90, 95],
     "writer_weight": [0.2, 0.35, 0.5],
-    "confident_score": [88, 92, 96],
     "same_work_year_window": [1, 2, 3],
 }
 

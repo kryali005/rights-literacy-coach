@@ -31,9 +31,10 @@ def using_sample_data() -> bool:
     return not Path(get_settings().duckdb_path).exists()
 
 
-def check(title: str, writers: str = "", year: int | None = None, today: date | None = None) -> SongReport:
+def check(title: str, writers: str = "", year: int | None = None, today: date | None = None,
+          country: str = "") -> SongReport:
     s = get_settings()
-    return check_song(get_store(), title, writers, year, s.match, s.public_domain_term_years, today)
+    return check_song(get_store(), title, writers, year, s.match, s.public_domain_term_years, today, country)
 
 
 def check_many(songs: list[dict]) -> list[SongReport]:
@@ -41,5 +42,6 @@ def check_many(songs: list[dict]) -> list[SongReport]:
     for song in songs[:200]:  # hard cap per request
         year = song.get("year")
         out.append(check(str(song.get("title", "")).strip(), str(song.get("writers", "")),
-                         int(year) if str(year or "").strip().isdigit() else None))
+                         int(year) if str(year or "").strip().isdigit() else None,
+                         country=str(song.get("country") or "")))
     return out

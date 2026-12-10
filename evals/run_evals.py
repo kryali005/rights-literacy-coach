@@ -41,7 +41,8 @@ def run_lookup(store, settings, overrides=None, today=date(2026, 12, 9)):
     match = MatchSettings(**{**settings.match.__dict__, **(overrides or {})})
     rows, by_cat = [], defaultdict(lambda: [0, 0])
     for g in csv.DictReader(open(GOLD, encoding="utf-8")):
-        rep = check_song(store, g["title"], g["writers"], int(g["year"]), match, settings.public_domain_term_years, today)
+        rep = check_song(store, g["title"], g["writers"], int(g["year"]), match, settings.public_domain_term_years, today,
+                         g.get("country", ""))
         ok = rep.status == g["expected_status"]
         by_cat[g["category"]][0] += ok
         by_cat[g["category"]][1] += 1

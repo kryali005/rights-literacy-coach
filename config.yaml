@@ -7,7 +7,6 @@ model:
 match:
   min_title_score: 90             # fuzzy title similarity (0-100) to keep a candidate
   writer_weight: 0.35             # share of the match score that comes from writer names
-  confident_score: 92             # at or above: confident match
   same_work_year_window: 2        # exact-title records this many years apart = same song
 public_domain:
   term_years: 95                  # US works published before 1978: protected 95 years

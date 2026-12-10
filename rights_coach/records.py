@@ -2,7 +2,8 @@
 
 The table is built by scripts/load_usco.py from the Office's public bulk
 dataset (a US government work). Columns:
-registration_number, title, claimant, registration_date, type_of_work, title_core
+registration_number, title, claimant, registration_date, type_of_work, title_core,
+and (in databases built after Dec 2026) title_variant and authors.
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ from pathlib import Path
 
 import duckdb
 
-from .normalize import core_title, norm
+from .normalize import core_title, norm, variant_key
 
 COLUMNS = ["registration_number", "title", "claimant", "registration_date", "type_of_work"]
 
@@ -24,6 +25,7 @@ class Record:
     claimant: str
     registration_date: str
     type_of_work: str
+    authors: str = ""   # author names, when the bulk data provides them
 
     @property
     def kind(self) -> str:
@@ -64,21 +66,32 @@ class RecordStore:
         )
         rows = store.con.execute(f"SELECT registration_number, title FROM {table}").fetchall()
         store.con.execute(f"ALTER TABLE {table} ADD COLUMN title_core VARCHAR")
+        store.con.execute(f"ALTER TABLE {table} ADD COLUMN title_variant VARCHAR")
         for number, title in rows:
             store.con.execute(
-                f"UPDATE {table} SET title_core = ? WHERE registration_number = ?", [core_title(title), number]
+                f"UPDATE {table} SET title_core = ?, title_variant = ? WHERE registration_number = ?",
+                [core_title(title), variant_key(core_title(title)), number],
             )
         return store
 
+    def _columns(self) -> set[str]:
+        if not hasattr(self, "_cols"):
+            rows = self.con.execute(f"DESCRIBE {self.table}").fetchall()
+            self._cols = {r[0] for r in rows}
+        return self._cols
+
     def candidates(self, title: str, limit: int = 300) -> list[Record]:
-        """Records whose title shares the query's most distinctive word."""
+        """Records whose title shares the query's most distinctive word (or its spelling variant)."""
         words = sorted(norm(title).split(), key=len, reverse=True)
         if not words:
             return []
-        key = words[0]
-        sql = (
-            f"SELECT {', '.join(COLUMNS)} FROM {self.table} "
-            f"WHERE title_core LIKE ? LIMIT {int(limit)}"
-        )
-        rows = self.con.execute(sql, [f"%{key}%"]).fetchall()
+        cols = self._columns()
+        select = COLUMNS + (["authors"] if "authors" in cols else [])
+        where, params = ["title_core LIKE ?"], [f"%{words[0]}%"]
+        vwords = sorted(variant_key(title).split(), key=len, reverse=True)
+        if "title_variant" in cols and vwords:
+            where.append("title_variant LIKE ?")
+            params.append(f"%{vwords[0]}%")
+        sql = f"SELECT {', '.join(select)} FROM {self.table} WHERE {' OR '.join(where)} LIMIT {int(limit)}"
+        rows = self.con.execute(sql, params).fetchall()
         return [Record(*[(v or "") for v in row]) for row in rows]

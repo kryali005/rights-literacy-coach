@@ -34,16 +34,18 @@ server = MCPServer(
 NOTE = "Guidance only, not legal advice."
 
 
-@server.tool(description="Check one song for US copyright registrations. Give the title, the writers' names "
-                         "(separated by ';') and, if known, the year it was first released.")
-def check_song(title: str, writers: str = "", year: int | None = None) -> dict:
-    report = check(title, writers, year).to_dict()
+@server.tool(description="Check one song for US copyright registrations. Give the title (any script), the "
+                         "writers' names (separated by ';'), and if known the year and the country where it was "
+                         "first released.")
+def check_song(title: str, writers: str = "", year: int | None = None, country: str = "") -> dict:
+    report = check(title, writers, year, country=country).to_dict()
     report["data"] = "sample (verified subset)" if using_sample_data() else "full Copyright Office dataset"
     report["note"] = NOTE
     return report
 
 
-@server.tool(description="Check up to 200 songs at once. Each item needs title, and optionally writers and year.")
+@server.tool(description="Check up to 200 songs at once. Each item needs title, and optionally writers, year "
+                         "and country.")
 def check_catalog(songs: list[dict]) -> dict:
     reports = [r.to_dict() for r in check_many(songs)]
     counts: dict[str, int] = {}
@@ -60,7 +62,7 @@ def public_domain_status(year: int) -> dict:
 
 
 @server.tool(description="Explain a music-rights topic in plain language. Topics: copyright_registration, "
-                         "two_copyrights, mlc, pro, soundexchange, identifiers, public_domain.")
+                         "two_copyrights, mlc, pro, soundexchange, identifiers, public_domain, foreign_works.")
 def explain_topic(topic: str) -> dict:
     notes = load_notes()
     if topic not in notes:

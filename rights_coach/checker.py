@@ -12,7 +12,7 @@ from datetime import date
 from rapidfuzz import fuzz
 
 from .config import MatchSettings
-from .normalize import core_title, is_arrangement, norm, surnames
+from .normalize import core_title, is_arrangement, norm, surnames, variant_key
 from .records import Record, RecordStore
 
 # Statuses the report can give. Keep in sync with evals/test_songs.csv.
@@ -21,6 +21,14 @@ POSSIBLE = "possible_match"
 RENEWAL = "renewal_found"
 PUBLIC_DOMAIN = "public_domain"
 NOT_FOUND = "not_found"
+
+# Why a song got its status (the match_basis field).
+WRITER_CONFIRMED = "writer_confirmed"   # a writer's surname appears in the record
+CO_PUBLISHERS = "co_publishers"         # 2+ exact-title song filings within the year window
+TITLE_ONLY = "title_only"               # exact title, but nothing ties it to these writers
+SPELLING_VARIANT = "spelling_variant"   # only a differently spelled title matched
+
+US_NAMES = {"", "us", "usa", "u s", "u s a", "united states", "united states of america", "america"}
 
 
 @dataclass
@@ -42,8 +50,12 @@ class SongReport:
     year: int | None
     status: str
     reason: str
+    country: str = ""
+    us_work: bool = True
+    match_basis: str = ""
     song_matches: list[Match] = field(default_factory=list)
     recording_matches: list[Match] = field(default_factory=list)
+    variant_matches: list[Match] = field(default_factory=list)
     other_matches: list[Match] = field(default_factory=list)
 
     def to_dict(self) -> dict:
@@ -60,14 +72,20 @@ def public_domain_cutoff(term_years: int, today: date | None = None) -> int:
     return today.year - term_years - 1
 
 
+def is_us_work(country: str | None) -> bool:
+    """Blank or a name for the United States counts as a US work."""
+    return norm(country) in US_NAMES
+
+
 def _writer_hit(writers: list[str], record: Record) -> bool:
-    haystack = norm(f"{record.title} {record.claimant}")
+    haystack = norm(f"{record.title} {record.claimant} {record.authors}")
     return any(w and len(w) > 2 and w in haystack.split() for w in writers)
 
 
-def score_record(title: str, writers: list[str], record: Record, s: MatchSettings) -> Match | None:
+def score_record(title: str, writers: list[str], record: Record, s: MatchSettings,
+                 keep_all: bool = False) -> Match | None:
     t_score = fuzz.ratio(norm(title), core_title(record.title))
-    if t_score < s.min_title_score:
+    if t_score < s.min_title_score and not keep_all:
         return None
     hit = _writer_hit(writers, record)
     total = t_score * (1 - s.writer_weight) + (100 if hit else 60) * s.writer_weight
@@ -91,19 +109,34 @@ def check_song(
     settings: MatchSettings | None = None,
     term_years: int = 95,
     today: date | None = None,
+    country: str = "",
 ) -> SongReport:
     s = settings or MatchSettings()
     names = surnames(writers)
-    matches = [m for r in store.candidates(title) if (m := score_record(title, names, r, s))]
+    candidates = store.candidates(title)
+    matches = [m for r in candidates if (m := score_record(title, names, r, s))]
     matches.sort(key=lambda m: m.score, reverse=True)
 
     exact = [m for m in matches if core_title(m.title) == norm(title)]
     songs = [m for m in exact if m.kind == "song" and not m.arrangement]
     recordings = [m for m in exact if m.kind == "recording"]
     renewals = [m for m in exact if m.kind == "renewal"]
-    others = [m for m in matches if m not in songs + recordings]
+
+    # Spelling variants: same variant key, different exact title. Kept even below the
+    # fuzzy cutoff, because "tum hee ho" and "tum hi ho" are only 84% similar.
+    key = variant_key(title)
+    variants = [m for r in candidates
+                if r.kind == "song" and core_title(r.title) != norm(title) and variant_key(core_title(r.title)) == key
+                and (m := score_record(title, names, r, s, keep_all=True)) and not m.arrangement]
+    variants.sort(key=lambda m: m.score, reverse=True)
+    variant_numbers = {m.registration_number for m in variants}
+    others = [m for m in matches if m not in songs + recordings and m.registration_number not in variant_numbers]
+
+    us_work = is_us_work(country)
     report = SongReport(title=title, writers=writers, year=year, status=NOT_FOUND, reason="",
-                        song_matches=songs, recording_matches=recordings, other_matches=others)
+                        country=country.strip(), us_work=us_work,
+                        song_matches=songs, recording_matches=recordings,
+                        variant_matches=variants, other_matches=others)
 
     cutoff = public_domain_cutoff(term_years, today)
     if year is not None and year <= cutoff:
@@ -114,32 +147,45 @@ def check_song(
 
     if year is not None and year < 1978:
         report.status = RENEWAL if renewals else POSSIBLE if songs else NOT_FOUND
+        report.match_basis = TITLE_ONLY if songs or renewals else ""
         report.reason = ("Released before 1978. Original registrations from then are not in this data; "
                          + ("renewals were found." if renewals else "check the Copyright Office's older records."))
-        report.other_matches = [m for m in matches if m not in songs + recordings]
         return report
 
-    if not songs:
-        report.status = NOT_FOUND
-        report.reason = "No song (musical work) registration with this exact title was found."
-        if recordings:
-            report.reason += " A sound recording registration exists, but the song itself may not be registered."
+    if songs:
+        years = [m.registration_date[:4] for m in songs if m.registration_date[:4].isdigit()]
+        spread = (int(max(years)) - int(min(years))) if years else 0
+        if any(m.writer_confirmed for m in songs):
+            report.status, report.match_basis = REGISTERED, WRITER_CONFIRMED
+            report.reason = "A song registration matches the title and a writer's name."
+        elif len(songs) >= 2 and spread <= s.same_work_year_window:
+            report.status, report.match_basis = REGISTERED, CO_PUBLISHERS
+            when = "in the same year" if spread == 0 else f"within {spread} year(s) of each other"
+            report.reason = (f"{len(songs)} song registrations with this exact title were filed {when}, the usual "
+                             "sign of one song registered by its publishers (co-publishers, or unpublished then "
+                             "published). They name publishers, not writers.")
+        elif len(songs) == 1:
+            report.status, report.match_basis = POSSIBLE, TITLE_ONLY
+            report.reason = (f"One song registration has this exact title, but it names {songs[0].claimant or 'no claimant'}, "
+                             "not the writers. Songs often share titles. Please confirm it is yours.")
+        else:
+            report.status, report.match_basis = POSSIBLE, TITLE_ONLY
+            report.reason = (f"Several song registrations share this title, {spread} years apart, "
+                             "and none names the writer. Please confirm which one is yours.")
         return report
 
-    years = [m.registration_date[:4] for m in songs if m.registration_date[:4].isdigit()]
-    spread = (int(max(years)) - int(min(years))) if years else 0
-    confirmed = any(m.writer_confirmed for m in songs)
-    top = songs[0].score
+    if variants:
+        report.status, report.match_basis = POSSIBLE, SPELLING_VARIANT
+        report.reason = (f"No registration with this exact spelling, but \"{core_title(variants[0].title)}\" "
+                         f"({variants[0].registration_number}) may be the same title spelled differently. "
+                         "Please confirm whether it is your song.")
+        return report
 
-    if confirmed and top >= s.confident_score:
-        report.status = REGISTERED
-        report.reason = "A song registration matches the title and a writer or claimant name."
-    elif spread <= s.same_work_year_window:
-        report.status = REGISTERED
-        report.reason = ("Song registrations with this exact title were filed close together, "
-                         "which usually means co-writers' publishers registering the same song.")
-    else:
-        report.status = POSSIBLE
-        report.reason = (f"Several song registrations share this title, {spread} years apart, "
-                         "and none names the writer. Please confirm which one is yours.")
+    report.status = NOT_FOUND
+    report.reason = "No song (musical work) registration with this exact title was found."
+    if recordings:
+        report.reason += " A sound recording registration exists, but the song itself may not be registered."
+    if not us_work:
+        report.reason += (f" The song was first released outside the US ({report.country}), so US registration "
+                          "is optional: it is protected under the law of that country and international treaties.")
     return report

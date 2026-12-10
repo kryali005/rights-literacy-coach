@@ -43,3 +43,11 @@ TOPICS_BY_STATUS = {
     "public_domain": ["public_domain"],
     "not_found": ["copyright_registration", "two_copyrights", "mlc", "pro", "soundexchange"],
 }
+
+
+def topics_for(report) -> list[str]:
+    """Notes one song needs: by status, plus foreign_works for songs first released outside the US."""
+    topics = list(TOPICS_BY_STATUS[report.status])
+    if not getattr(report, "us_work", True):
+        topics.append("foreign_works")
+    return topics

@@ -7,7 +7,7 @@ import pytest
 from rights_coach.checker import public_domain_cutoff, check_song
 from rights_coach.coach import check_guardrails, explain_offline
 from rights_coach.knowledge import allowed_sources, load_notes
-from rights_coach.normalize import core_title, surnames
+from rights_coach.normalize import core_title, norm, surnames, variant_key
 from rights_coach.records import RecordStore
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -25,7 +25,7 @@ def gold():
 
 @pytest.mark.parametrize("row", gold(), ids=lambda r: f"{r['test_id']}-{r['title']}")
 def test_gold_status(store, row):
-    rep = check_song(store, row["title"], row["writers"], int(row["year"]), today=TODAY)
+    rep = check_song(store, row["title"], row["writers"], int(row["year"]), today=TODAY, country=row["country"])
     assert rep.status == row["expected_status"], rep.reason
 
 
@@ -58,7 +58,8 @@ def test_every_note_has_a_source():
 
 
 def test_offline_coach_passes_guardrails(store):
-    reports = [check_song(store, r["title"], r["writers"], int(r["year"]), today=TODAY) for r in gold()]
+    reports = [check_song(store, r["title"], r["writers"], int(r["year"]), today=TODAY, country=r["country"])
+               for r in gold()]
     result = explain_offline(reports)
     assert check_guardrails(result, allowed_sources()) == []
 
@@ -66,3 +67,66 @@ def test_offline_coach_passes_guardrails(store):
 def test_guardrails_catch_bad_answers():
     bad = {"songs": [{"title": "x", "next_step": "You are owed $500", "source_url": "https://example.com"}]}
     assert len(check_guardrails(bad, allowed_sources())) == 2
+
+
+# --- Dec 2026 update: rule fixes, Indic scripts, spelling variants, country of release ---
+
+SYNTHETIC = """registration_number,title,claimant,registration_date,type_of_work
+PA9000000001,Home.,Unrelated Publisher LLC,2019-01-01,Music
+PA9000000002,Tum hi ho /Mithoon.,Test Music Co,2013-04-01,Music
+PA9000000003,Shake It Off.,Taylor Swift Music,2014-08-19,Music
+"""
+
+
+@pytest.fixture(scope="module")
+def synthetic(tmp_path_factory):
+    """Made-up records (PA9... numbers) that exercise single rules; not real registrations."""
+    path = tmp_path_factory.mktemp("data") / "synthetic.csv"
+    path.write_text(SYNTHETIC, encoding="utf-8")
+    return RecordStore.from_csv(path)
+
+
+def test_common_title_with_one_unrelated_record_is_not_registered(synthetic):
+    rep = check_song(synthetic, "Home", "Jane Doe", 2024, today=TODAY)
+    assert rep.status == "possible_match" and rep.match_basis == "title_only"
+
+
+def test_writer_in_claimant_confirms(synthetic):
+    rep = check_song(synthetic, "Shake It Off", "Taylor Swift", 2014, today=TODAY)
+    assert rep.status == "registered" and rep.match_basis == "writer_confirmed"
+
+
+def test_co_publisher_filings_count_as_registered(store):
+    rep = check_song(store, "Rolling in the Deep", "Adele Adkins", 2010, today=TODAY)
+    assert rep.status == "registered" and rep.match_basis == "co_publishers"
+
+
+def test_spelling_variant_is_possible_match_not_registered(synthetic):
+    rep = check_song(synthetic, "Tum Hee Ho", "Mithoon", 2013, today=TODAY)
+    assert rep.status == "possible_match" and rep.match_basis == "spelling_variant"
+    assert [m.registration_number for m in rep.variant_matches] == ["PA9000000002"]
+
+
+def test_devanagari_title_finds_latin_record(synthetic):
+    rep = check_song(synthetic, "तुम ही हो", "Mithoon", 2013, today=TODAY)
+    assert rep.song_matches and rep.song_matches[0].registration_number == "PA9000000002"
+
+
+def test_transliteration_and_variant_key():
+    assert norm("तुम ही हो") == "tum hi ho"
+    assert variant_key("Pyaar") == variant_key("Pyar")
+    assert variant_key("Zindagi") == variant_key("Jindagi")
+    assert variant_key("Smells Like Teen Spirit") != variant_key("Smells Like Team Spirit")
+    assert variant_key("Purple Rains") != variant_key("Purple Rain")
+
+
+def test_foreign_song_gets_home_country_advice(synthetic):
+    rep = check_song(synthetic, "Monsoon Over Marine Drive", "Arjun Bhatia", 2025, today=TODAY, country="India")
+    assert rep.status == "not_found" and rep.us_work is False
+    coached = explain_offline([rep])
+    assert "foreign-works" in coached["songs"][0]["source_url"]
+    assert check_guardrails(coached, allowed_sources()) == []
+
+
+def test_blank_country_counts_as_us(synthetic):
+    assert check_song(synthetic, "Nothing Here", "A B", 2025, today=TODAY).us_work is True

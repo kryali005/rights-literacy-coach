@@ -14,8 +14,8 @@ For each song it returns one of five results:
 
 | Result | Meaning |
 | --- | --- |
-| `registered` | A song (musical work) registration matches the title and writer, or co-publishers registered it together |
-| `possible_match` | Registrations share the title but none clearly names the writer: the artist must confirm |
+| `registered` | A song (musical work) registration matches the exact title and a writer's name, or 2+ filings of that title were made within 2 years (co-publishers) |
+| `possible_match` | A registration shares the title (or a spelling variant of it) but nothing ties it to the writers: the artist must confirm |
 | `renewal_found` | Released before 1978; renewal records found, not the original registration |
 | `public_domain` | Published in or before the current US public-domain cutoff year |
 | `not_found` | No song registration with this title |
@@ -96,12 +96,14 @@ To host it for others: `python mcp_server\server.py --http --host 0.0.0.0 --port
 | `python evals\run_evals.py --judge` | Also scores AI explanations (faithfulness, uncertainty, clarity, actionability, safety) with an AI judge |
 | `python evals\tune.py` | Grid-searches the matching settings |
 
-**Current status:** 20/20 on the gold set with the sample data. That set is too small: every tuning combination ties at 100%, so it can't yet tell good settings from bad. The next milestone is a 100-song gold set from real independent artists, measured on the full dataset.
+**Current status:** 23/23 on the gold set with the sample data, and 39 automated tests. That set is too small: every tuning combination ties at 100%, so it can't yet tell good settings from bad. The next milestone is a 100-song gold set from real independent artists, measured on the full dataset.
 
 ## Limits
 
 - US registrations only, from 1978 onward. Older records are in the Copyright Office's historical files.
-- Matching is by title and names in the record. Many records name a publisher, not the writer, so common titles return `possible_match`.
+- Matching is by title and names in the record. Many records name a publisher, not the writer, so a single registration with no writer named returns `possible_match` rather than `registered`.
+- Titles in any script (for example Hindi in Devanagari) are transliterated to Latin letters before matching. Common spelling variants (ee/i, aa/a, sh/s, z/j, doubled letters) are flagged as `possible_match`, never `registered`.
+- Add an optional `country` column (country of first release). Songs first released outside the US get advice that US registration is optional for them.
 - Registration status is not ownership. Contracts, splits and disputes need a lawyer.
 - The MLC, PROs and SoundExchange are not searched; the tool links to them instead.
 

@@ -16,6 +16,6 @@
 **Known risks:**
 - A wrong "registered" result could make an artist skip a registration. Mitigation: confidence rules, `possible_match` wording, and links to the official records search.
 - Over-trust in AI guidance. Mitigation: "not legal advice" on every screen, and referrals to lawyers for contracts and disputes.
-- Small gold set (20 songs). Mitigation: grow it with pilot artists before wider release.
+- Small gold set (23 songs, including a spelling variant, a Hindi title and a song first released in India). Mitigation: grow it with pilot artists before wider release.
 
 **Human oversight:** the artist decides every action. The tool never submits registrations or contacts anyone.

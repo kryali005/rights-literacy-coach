@@ -15,7 +15,6 @@ ROOT = Path(__file__).resolve().parent.parent
 class MatchSettings:
     min_title_score: float = 90
     writer_weight: float = 0.35
-    confident_score: float = 92
     same_work_year_window: int = 2
 
 
@@ -36,6 +35,8 @@ def load_settings(path: Path | None = None, overrides: dict[str, Any] | None = N
     match_raw = dict(raw.get("match", {}))
     if overrides:
         match_raw.update(overrides)
+    known = set(MatchSettings.__dataclass_fields__)
+    match_raw = {k: v for k, v in match_raw.items() if k in known}  # ignore retired settings
     return Settings(
         coach_model=raw["model"]["coach"],
         judge_model=raw["model"]["judge"],

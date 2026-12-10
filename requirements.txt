@@ -1,6 +1,7 @@
 anthropic>=0.40
 duckdb>=1.1
 rapidfuzz>=3.9
+anyascii>=0.3
 requests>=2.32
 pyyaml>=6.0
 python-dotenv>=1.0

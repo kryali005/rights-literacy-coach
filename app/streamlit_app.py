@@ -24,7 +24,9 @@ STATUS_LABELS = {
     "public_domain": "Public domain (US)",
     "not_found": "No registration found",
 }
-TEMPLATE = "title,writers,year\nMy First Song,Your Name; Co-writer Name,2024\n"
+TEMPLATE = ("title,writers,year,country\n"
+            "My First Song,Your Name; Co-writer Name,2024,US\n"
+            "Mera Pehla Geet,Your Name,2025,India\n")
 
 st.set_page_config(page_title="Rights Literacy Coach", page_icon="🎵")
 st.title("Rights Literacy Coach")
@@ -40,7 +42,8 @@ st.markdown(
 )
 consent = st.checkbox("I understand and want to check my songs.")
 st.download_button("Download the song list template (CSV)", TEMPLATE, "songs_template.csv", "text/csv")
-upload = st.file_uploader("Upload your song list (CSV with title, writers, year)", type="csv",
+upload = st.file_uploader("Upload your song list (CSV with title, writers, year, and optionally the country "
+                          "where it was first released). Titles can be in any script, such as Hindi.", type="csv",
                           disabled=not consent)
 
 if upload and consent:
@@ -68,9 +71,9 @@ if upload and consent:
                 st.markdown(f"**Why it matters:** {c['why_it_matters']}")
             if c.get("next_step"):
                 st.markdown(f"**Next step:** {c['next_step']}  \nSource: {c.get('source_url', '')}")
-            if r.song_matches or r.recording_matches:
-                st.caption("Records: " + ", ".join(m.registration_number for m in
-                                                    (r.song_matches + r.recording_matches)[:5]))
+            records = r.song_matches + r.recording_matches + r.variant_matches
+            if records:
+                st.caption("Records: " + ", ".join(m.registration_number for m in records[:5]))
 
     report = {"songs": [r.to_dict() for r in reports], "coach": coached}
     st.download_button("Download my report (JSON)", json.dumps(report, indent=2), "rights_report.json")

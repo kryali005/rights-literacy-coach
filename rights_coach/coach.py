@@ -14,7 +14,7 @@ from pathlib import Path
 
 from .checker import SongReport
 from .config import ROOT, Settings
-from .knowledge import TOPICS_BY_STATUS, Note, allowed_sources, load_notes
+from .knowledge import Note, allowed_sources, load_notes, topics_for
 
 BANNED = re.compile(r"\b(you are owed|you're owed|legal advice:|guaranteed|you will receive \$)", re.I)
 
@@ -39,12 +39,32 @@ TEMPLATES = {
                   "Registration creates a public ownership record, and US works need it before an infringement suit.",
                   "Consider registering the song (PA) and recording (SR), then register the song with the MLC and a PRO.",
                   "copyright_registration"),
+    "not_found_foreign": ("No US copyright registration was found for this song.",
+                          "Songs first released outside the US are protected here without a US registration; "
+                          "registration is optional for them.",
+                          "Check that the song is registered with your home country's music rights organizations "
+                          "(in India, for example, IPRS). Register in the US too if it earns money here.",
+                          "foreign_works"),
+    "possible_match_variant": ("We found a registration with a similar title spelled differently{numbers}. "
+                               "Possible match, please confirm.",
+                               "Titles written in Latin letters can be spelled several ways, so this may or may "
+                               "not be your song.",
+                               "Search the Copyright Office public records for your name to confirm.",
+                               "copyright_registration"),
 }
 
 
+def _template_key(report: SongReport) -> str:
+    if report.status == "not_found" and not report.us_work:
+        return "not_found_foreign"
+    if report.status == "possible_match" and report.match_basis == "spelling_variant":
+        return "possible_match_variant"
+    return report.status
+
+
 def _template(report: SongReport, notes: dict[str, Note]) -> dict:
-    found, why, step, topic = TEMPLATES[report.status]
-    numbers = ", ".join(m.registration_number for m in report.song_matches[:3])
+    found, why, step, topic = TEMPLATES[_template_key(report)]
+    numbers = ", ".join(m.registration_number for m in (report.song_matches or report.variant_matches)[:3])
     return {
         "title": report.title,
         "what_we_found": found.format(numbers=f" ({numbers})" if numbers else ""),
@@ -64,10 +84,12 @@ def explain_offline(reports: list[SongReport]) -> dict:
 
 
 def build_prompt(reports: list[SongReport], notes: dict[str, Note]) -> str:
-    topics = sorted({t for r in reports for t in TOPICS_BY_STATUS[r.status]})
+    topics = sorted({t for r in reports for t in topics_for(r)})
     refs = "\n\n".join(f"[{notes[t].title}] source_url: {notes[t].source}\n{notes[t].body}" for t in topics)
     data = [{"title": r.title, "writers": r.writers, "year": r.year, "status": r.status, "reason": r.reason,
+             "match_basis": r.match_basis, "first_released_in": r.country or "US", "us_work": r.us_work,
              "song_registrations": [m.registration_number for m in r.song_matches[:3]],
+             "spelling_variant_registrations": [m.registration_number for m in r.variant_matches[:3]],
              "recording_registrations": [m.registration_number for m in r.recording_matches[:3]]}
             for r in reports]
     return f"<reference_notes>\n{refs}\n</reference_notes>\n\n<report>\n{json.dumps(data, indent=1)}\n</report>"

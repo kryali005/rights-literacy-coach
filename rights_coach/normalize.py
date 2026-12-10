@@ -3,19 +3,22 @@
 from __future__ import annotations
 
 import re
-import unicodedata
+
+from anyascii import anyascii
 
 _PUNCT = re.compile(r"[^a-z0-9 ]+")
 _SPACES = re.compile(r"\s+")
 
 
 def norm(text: str | None) -> str:
-    """Lowercase, strip accents and punctuation, collapse spaces."""
+    """Latin letters, lowercase, no accents or punctuation, single spaces.
+
+    Titles in other scripts (Devanagari, Tamil, Gurmukhi, ...) are
+    transliterated first, so "तुम ही हो" becomes "tum hi ho".
+    """
     if not text:
         return ""
-    text = unicodedata.normalize("NFKD", text)
-    text = "".join(c for c in text if not unicodedata.combining(c))
-    text = text.lower().replace("&", " and ")
+    text = anyascii(text).lower().replace("&", " and ")
     text = _PUNCT.sub(" ", text)
     return _SPACES.sub(" ", text).strip()
 
@@ -32,6 +35,31 @@ def core_title(record_title: str | None) -> str:
     head = record_title.split("/")[0]
     head = head.split(";")[0]
     return norm(head)
+
+
+# Spelling variants common when Hindi and other Indian languages are written in
+# Latin letters ("Tum Hee Ho" / "Tum Hi Ho", "Pyaar" / "Pyar", "Zindagi" / "Jindagi").
+# Applied in order, to whole titles that have already been through norm().
+_VARIANT_RULES = [
+    (re.compile(r"ee|ii"), "i"),
+    (re.compile(r"oo|uu|ou"), "u"),
+    (re.compile(r"aa"), "a"),
+    (re.compile(r"ph"), "f"),
+    (re.compile(r"sh"), "s"),
+    (re.compile(r"w"), "v"),
+    (re.compile(r"z"), "j"),
+    (re.compile(r"q"), "k"),
+    (re.compile(r"([kgcjtdpb])h"), r"\1"),   # kh/gh/th/dh/bh written with or without h
+    (re.compile(r"([a-z])\1+"), r"\1"),     # doubled letters: "dill" / "dil"
+]
+
+
+def variant_key(text: str | None) -> str:
+    """A looser spelling key: two titles with the same key are possible spelling variants."""
+    key = norm(text)
+    for pattern, repl in _VARIANT_RULES:
+        key = pattern.sub(repl, key)
+    return key
 
 
 def surnames(writers: str | None) -> list[str]:
