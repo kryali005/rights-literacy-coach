@@ -30,20 +30,35 @@ import duckdb
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from rights_coach.config import load_settings  # noqa: E402
 from rights_coach.normalize import core_title, variant_key  # noqa: E402
-from rights_coach.records import NON_MUSIC_WORDS, SNAPSHOT_TABLE  # noqa: E402
+from rights_coach.records import SNAPSHOT_TABLE  # noqa: E402
 
 COLUMN_CANDIDATES = {
-    "registration_number": ["registration_number", "registration number", "reg_number", "copyright_number"],
+    "registration_number": ["reg_num", "registration_number", "registration number", "reg_number"],
     "title": ["title", "title_concatenated", "full_title", "title_statement"],
-    "claimant": ["claimant", "claimants", "claimant_full_name", "claimant_name"],
-    "registration_date": ["registration_date", "effective_date", "effective date of registration", "date"],
+    "registration_date": ["reg_date", "registration_date", "effective_date", "effective date of registration"],
 }
-# Optional columns. type_of_work is missing from the per-type files (reg_musical_work_*.csv and so on),
-# where the file name already says the type; authors confirms writers when present.
+# Optional single columns. type_of_work is missing from some files, where the file name says the type.
 OPTIONAL_CANDIDATES = {
-    "type_of_work": ["type_of_work", "type of work", "registration_class", "class"],
-    "authors": ["authors", "author", "author_name", "author_names", "names"],
+    "type_of_work": ["work_type", "type_of_work", "type of work", "registration_class"],
 }
+# Name fields that the Office spreads over numbered columns (claimant_1_name, claimant_2_name, ...).
+# All that exist are joined with "; ". Older single-column layouts are also accepted.
+MULTI_CANDIDATES = {
+    "claimant": [f"claimant_{i}_name" for i in range(1, 11)] + ["claimant", "claimants", "claimant_name"],
+    "authors": [f"author_{i}_name" for i in range(1, 11)] + ["authors", "author", "author_name"],
+}
+# Keep only music: the renewals file covers every type of work (books, comics, films...).
+MUSIC_TYPE_PATTERN = "music|sound"
+NOT_MUSIC_PATTERN = "dramatic work"
+
+
+def multi(columns: list[str], wanted: str) -> str:
+    """SQL joining every matching name column, or '' when there are none."""
+    lower = {c.lower().strip(): c for c in columns}
+    found = [lower[n] for n in MULTI_CANDIDATES[wanted] if n in lower]
+    if not found:
+        return "''"
+    return "concat_ws('; ', " + ", ".join(f'NULLIF(trim("{c}"), \'\')' for c in found) + ")"
 
 
 def label_from_filename(path: str) -> str:
@@ -108,18 +123,21 @@ def main() -> None:
     for f in files:
         cols = con.execute("SELECT * FROM read_csv_auto(?, all_varchar=true) LIMIT 0", [f]).df().columns.tolist()
         c = {k: pick(cols, k) for k in COLUMN_CANDIDATES}
-        authors = pick(cols, "authors", optional=True)
-        authors_sql = f'"{authors}"' if authors else "''"
+        claimant_sql = multi(cols, "claimant")
+        authors_sql = multi(cols, "authors")
         tow = pick(cols, "type_of_work", optional=True)
         tow_sql = f'"{tow}"' if tow else "'" + label_from_filename(f).replace("'", "") + "'"
+        print(f"{Path(f).name}: number={c['registration_number']}, title={c['title']}, "
+              f"date={c['registration_date']}, type={tow or '(from file name)'}")
         out.execute(
             f"""INSERT INTO {s.table}
-            SELECT "{c['registration_number']}", "{c['title']}", "{c['claimant']}",
+            SELECT "{c['registration_number']}", "{c['title']}", {claimant_sql},
                    "{c['registration_date']}", {tow_sql}, core_title("{c['title']}"),
                    variant_key(core_title("{c['title']}")), {authors_sql}
-            FROM read_csv_auto(?, all_varchar=true)
-            WHERE regexp_matches(upper("{c['registration_number']}"), '^(PA|SR|RE)')
-              AND NOT regexp_matches(lower(coalesce({tow_sql}, '')), '{"|".join(NON_MUSIC_WORDS)}')""",
+            FROM read_csv_auto(?, all_varchar=true, ignore_errors=true, max_line_size=20000000)
+            WHERE coalesce("{c['title']}", '') <> ''
+              AND regexp_matches(lower(coalesce({tow_sql}, '')), '{MUSIC_TYPE_PATTERN}')
+              AND NOT regexp_matches(lower(coalesce({tow_sql}, '')), '{NOT_MUSIC_PATTERN}')""",
             [f],
         )
         print(f"Loaded {f}")
