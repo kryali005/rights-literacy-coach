@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 # Hosted secrets -> environment, before the service layer reads them.
 try:
-    for _key in ("RECORDS_URL", "ANTHROPIC_API_KEY"):
+    for _key in ("RECORDS_URL", "ANTHROPIC_API_KEY", "FEEDBACK_URL"):
         if _key in st.secrets and not os.environ.get(_key):
             os.environ[_key] = str(st.secrets[_key])
 except Exception:  # no secrets file when running locally
@@ -60,6 +60,9 @@ st.markdown(
     "names are sent to Anthropic's API to write the explanations. "
     "[Privacy details](https://github.com/kryali005/rights-literacy-coach/blob/master/PRIVACY.md)"
 )
+if os.environ.get("FEEDBACK_URL", "").startswith("https://"):
+    st.markdown(f"Questions or feedback? Use the [private feedback form]({os.environ['FEEDBACK_URL']}). "
+                "Please don't post your songs in GitHub issues, which are public.")
 consent = st.checkbox("I understand and want to check my songs.")
 
 if "songs" not in st.session_state:

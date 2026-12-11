@@ -7,3 +7,14 @@ data/raw/
 evals/results/*.json
 .pytest_cache/
 .vs/
+
+# Pilot artists' data never goes in this repo: block every data file type,
+# then allow only the public/fictional test files by name.
+*.csv
+*.tsv
+*.json
+*.xlsx
+*.xls
+*.parquet
+!evals/test_songs.csv
+!tests/fixtures/sample_records.csv

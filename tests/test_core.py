@@ -158,3 +158,16 @@ def test_data_build_refuses_to_run_on_a_personal_computer(monkeypatch):
         require_cloud()
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     require_cloud()
+
+
+def test_repo_holds_no_pilot_data_files():
+    """Only the public/fictional test files may be committed; pilot artists' data never is."""
+    import subprocess
+    try:
+        files = subprocess.run(["git", "ls-files"], capture_output=True, text=True, check=True).stdout.split()
+    except (OSError, subprocess.CalledProcessError):
+        pytest.skip("git not available")
+    data_ext = (".csv", ".tsv", ".json", ".xlsx", ".xls", ".parquet", ".duckdb")
+    allowed = {"evals/test_songs.csv", "tests/fixtures/sample_records.csv"}
+    unexpected = [f for f in files if f.lower().endswith(data_ext) and f not in allowed]
+    assert unexpected == [], f"Data files must not be committed: {unexpected}"

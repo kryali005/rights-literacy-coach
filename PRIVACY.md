@@ -10,6 +10,8 @@
 
 **Pilot feedback:** if you join the pilot, we ask separately for your consent before any follow-up or survey.
 
-**Contact:** open an issue on this repository to ask a question or request removal of anything.
+**Contact:** please don't post your songs or details in this repository's issues: GitHub issues are public. Use the private feedback form linked in the app to ask a question or request removal of anything.
+
+**Pilot data:** song lists, results and feedback from pilot artists are never added to this public repository, its tests or its automated workflows. Published results use only totals, never individual songs or names.
 
 This tool gives guidance, not legal advice.
