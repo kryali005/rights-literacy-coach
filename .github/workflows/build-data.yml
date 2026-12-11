@@ -1,0 +1,49 @@
+name: build-data
+# Builds the music-only snapshot on GitHub's servers and publishes it to Hugging Face.
+# Nothing is downloaded to your laptop. Run it from the Actions tab when the Copyright
+# Office publishes a new bulk release.
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Copyright Office release, as in its file names"
+        default: "2026_01"
+      data_through:
+        description: "Last registration date the release covers"
+        default: "2025-06-27"
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      RELEASE: ${{ inputs.release }}
+      DATA_THROUGH: ${{ inputs.data_through }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt huggingface_hub
+      - name: Download the music files from the Copyright Office
+        run: |
+          mkdir -p data/raw
+          for f in "Registrations/Tabular/reg_musical_work_${RELEASE}.csv" \
+                   "Registrations/Tabular/reg_sound_recording_${RELEASE}.csv" \
+                   "Registrations/Tabular/reg_sound_recording_and_music_${RELEASE}.csv" \
+                   "Registration+Renewals/Tabular/renewal_${RELEASE}.csv"; do
+            curl --fail --location --retry 3 -o "data/raw/$(basename "$f")" "https://data.copyright.gov/$f"
+          done
+          ls -lh data/raw
+      - name: Show the columns (helps if a step fails)
+        run: for f in data/raw/*.csv; do python scripts/load_usco.py --inspect "$f" | head -25; done
+      - name: Build the snapshot
+        run: python scripts/load_usco.py "data/raw/*.csv" --data-through "$DATA_THROUGH"
+      - name: Accuracy gate (stops here if the gold set scores below 90% on the new data)
+        run: python evals/run_evals.py --data full --min-accuracy 0.9
+      - name: Publish to Hugging Face
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_DATASET: ${{ vars.HF_DATASET }}
+        run: python scripts/publish_snapshot.py
