@@ -171,3 +171,14 @@ def test_repo_holds_no_pilot_data_files():
     allowed = {"evals/test_songs.csv", "tests/fixtures/sample_records.csv"}
     unexpected = [f for f in files if f.lower().endswith(data_ext) and f not in allowed]
     assert unexpected == [], f"Data files must not be committed: {unexpected}"
+
+
+def test_common_words_cannot_crowd_out_the_exact_title(tmp_path):
+    """With thousands of titles containing 'happy', the exact 'Happy' registration must still be found."""
+    rows = ["registration_number,title,claimant,registration_date,type_of_work"]
+    rows += [f"PA9{i:09d},Happy song number {i}.,Someone,2010-01-01,Music" for i in range(1500)]
+    rows += ["PA9999999999,Happy.,Test Music Co,2013-05-01,Music"]
+    path = tmp_path / "crowded.csv"
+    path.write_text("\n".join(rows), encoding="utf-8")
+    rep = check_song(RecordStore.from_csv(path), "Happy", "Someone Else", 2013, today=TODAY)
+    assert [m.registration_number for m in rep.song_matches] == ["PA9999999999"]

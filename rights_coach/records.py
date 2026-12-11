@@ -94,17 +94,31 @@ class RecordStore:
         return self._cols
 
     def candidates(self, title: str, limit: int = 300) -> list[Record]:
-        """Records whose title shares the query's most distinctive word (or its spelling variant)."""
+        """Records that could match: every exact title (and spelling-variant) match first, then up to
+        `limit` similar titles sharing the query's most distinctive word.
+
+        Exact matches are fetched separately so that a common word ("happy", "love") can never
+        crowd the real registration out of the similar-title sample.
+        """
         words = sorted(norm(title).split(), key=len, reverse=True)
         if not words:
             return []
         cols = self._columns()
-        select = COLUMNS + (["authors"] if "authors" in cols else [])
-        where, params = ["title_core LIKE ?"], [f"%{words[0]}%"]
-        vwords = sorted(variant_key(title).split(), key=len, reverse=True)
-        if "title_variant" in cols and vwords:
-            where.append("title_variant LIKE ?")
-            params.append(f"%{vwords[0]}%")
-        sql = f"SELECT {', '.join(select)} FROM {self.table} WHERE {' OR '.join(where)} LIMIT {int(limit)}"
-        rows = self.con.execute(sql, params).fetchall()
+        select = ", ".join(COLUMNS + (["authors"] if "authors" in cols else []))
+        has_variant = "title_variant" in cols
+        core, key = norm(title), variant_key(title)  # same comparison the checker uses
+
+        exact_where = "title_core = ?" + (" OR title_variant = ?" if has_variant else "")
+        exact_params = [core] + ([key] if has_variant else [])
+        rows = self.con.execute(f"SELECT {select} FROM {self.table} WHERE {exact_where} LIMIT 2000",
+                                exact_params).fetchall()
+
+        like_where, like_params = ["title_core LIKE ?"], [f"%{words[0]}%"]
+        vwords = sorted(key.split(), key=len, reverse=True)
+        if has_variant and vwords:
+            like_where.append("title_variant LIKE ?")
+            like_params.append(f"%{vwords[0]}%")
+        rows += self.con.execute(
+            f"SELECT {select} FROM {self.table} WHERE ({' OR '.join(like_where)}) "
+            f"AND NOT ({exact_where}) LIMIT {int(limit)}", like_params + exact_params).fetchall()
         return [Record(*[(v or "") for v in row]) for row in rows]

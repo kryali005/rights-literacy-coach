@@ -121,6 +121,7 @@ def main() -> None:
     out.create_function("variant_key", variant_key, ["VARCHAR"], "VARCHAR")
 
     for f in files:
+        before = out.execute(f"SELECT count(*) FROM {s.table}").fetchone()[0]
         cols = con.execute("SELECT * FROM read_csv_auto(?, all_varchar=true) LIMIT 0", [f]).df().columns.tolist()
         c = {k: pick(cols, k) for k in COLUMN_CANDIDATES}
         claimant_sql = multi(cols, "claimant")
@@ -140,12 +141,17 @@ def main() -> None:
               AND NOT regexp_matches(lower(coalesce({tow_sql}, '')), '{NOT_MUSIC_PATTERN}')""",
             [f],
         )
-        print(f"Loaded {f}")
+        kept = out.execute(f"SELECT count(*) FROM {s.table}").fetchone()[0] - before
+        print(f"Loaded {f}: {kept:,} music records kept")
     out.execute(f"CREATE INDEX IF NOT EXISTS idx_core ON {s.table}(title_core)")
     out.execute(f"CREATE INDEX IF NOT EXISTS idx_variant ON {s.table}(title_variant)")
     latest = out.execute(f"SELECT max(registration_date) FROM {s.table} "
                          "WHERE regexp_matches(registration_date, '^\\d{4}-\\d{2}-\\d{2}')").fetchone()[0]
     data_through = args.data_through or (latest or "")[:10]
+    # Spot check: well-known songs should be present (shows in the public build log).
+    for t in ["purple rain", "smells like teen spirit", "shake it off", "rolling in the deep", "happy"]:
+        n = out.execute(f"SELECT count(*) FROM {s.table} WHERE title_core = ?", [t]).fetchone()[0]
+        print(f"Spot check '{t}': {n} records")
     out.execute(f"DROP TABLE IF EXISTS {SNAPSHOT_TABLE}")
     out.execute(f"CREATE TABLE {SNAPSHOT_TABLE} (data_through VARCHAR, built_on VARCHAR, source VARCHAR)")
     out.execute(f"INSERT INTO {SNAPSHOT_TABLE} VALUES (?, ?, ?)",
