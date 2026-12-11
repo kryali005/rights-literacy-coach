@@ -130,3 +130,31 @@ def test_foreign_song_gets_home_country_advice(synthetic):
 
 def test_blank_country_counts_as_us(synthetic):
     assert check_song(synthetic, "Nothing Here", "A B", 2025, today=TODAY).us_work is True
+
+
+def test_records_download_needs_https_and_a_real_database(tmp_path):
+    from rights_coach.service import download_records
+    dest = tmp_path / "records.duckdb"
+    assert download_records("", dest) is False
+    assert download_records("http://example.com/records.duckdb", dest) is False
+    assert not dest.exists()
+
+
+def test_unclear_results_point_to_live_records(synthetic):
+    rep = check_song(synthetic, "Home", "Jane Doe", 2024, today=TODAY)
+    assert rep.live_check_url == "https://publicrecords.copyright.gov/"
+    assert check_song(synthetic, "Shake It Off", "Taylor Swift", 2014, today=TODAY).live_check_url == ""
+
+
+def test_sample_data_has_no_coverage_date(store):
+    assert store.data_through() == ""
+
+
+def test_data_build_refuses_to_run_on_a_personal_computer(monkeypatch):
+    from scripts.load_usco import require_cloud
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.delenv("ALLOW_LOCAL_DATA_BUILD", raising=False)
+    with pytest.raises(SystemExit):
+        require_cloud()
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    require_cloud()

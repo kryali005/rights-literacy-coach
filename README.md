@@ -116,3 +116,17 @@ To host it for others: `python mcp_server\server.py --http --host 0.0.0.0 --port
 ## License
 
 Code: MIT. Knowledge notes in `knowledge/`: CC BY 4.0. Copyright Office data: US government work.
+
+## Hosting the pilot (free)
+
+The project computer only holds code. The data scripts refuse to run anywhere except GitHub Actions, so the music data is never stored on a personal laptop, and the app runs on Streamlit Community Cloud, not locally.
+
+1. **Data (built in the cloud, never on your laptop):** run the `build-data` workflow from the Actions tab. It downloads the Copyright Office's music files on GitHub's servers, builds a slim music-only `records.duckdb` with `scripts/load_usco.py`, and uploads it to a public Hugging Face dataset with `scripts/publish_snapshot.py`. It needs a repo secret `HF_TOKEN` (a Hugging Face write token) and a repo variable `HF_DATASET` (e.g. `kryali005/rights-literacy-records`). The download link it prints looks like `https://huggingface.co/datasets/<user>/<name>/resolve/main/records.duckdb`.
+2. **App:** on Streamlit Community Cloud, create an app from this repo, branch `master`, main file `app/streamlit_app.py`, Python 3.12.
+3. **Secrets** (in the app's settings, never in the repo):
+   - `RECORDS_URL = "<the download link>"`: the app downloads the data once at startup. Without it, the app runs in demo mode on the 35-record sample.
+   - `ANTHROPIC_API_KEY = "<a key with a monthly spend limit>"`: optional. Without it, explanations use standard text.
+
+### How current the data is
+
+The bulk dataset is a snapshot: the January 2026 release covers registrations through June 27, 2025, and the Office updates it rarely. Every unclear result (`not_found`, `possible_match`) says how far the data reaches and links to the Copyright Office's live public records, where the artist can confirm anything newer. When the Office publishes a new release, run `build-data` again with the new release name, then reboot the Streamlit app.

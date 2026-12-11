@@ -32,7 +32,7 @@ class Record:
         """song, recording or renewal, from the registration number prefix."""
         n = self.registration_number.upper()
         t = self.type_of_work.lower()
-        if any(word in t for word in ("dramatic", "visual", "motion", "text", "literary")):
+        if any(word in t for word in NON_MUSIC_WORDS):
             return "other"
         if n.startswith("RE"):
             return "renewal"
@@ -46,6 +46,11 @@ class Record:
             return int(str(self.registration_date)[:4])
         except ValueError:
             return None
+
+
+# Type-of-work words that mark a performing-arts (PA) record as not music: plays, films, books.
+NON_MUSIC_WORDS = ("dramatic", "visual", "motion", "text", "literary")
+SNAPSHOT_TABLE = "snapshot_info"
 
 
 class RecordStore:
@@ -73,6 +78,14 @@ class RecordStore:
                 [core_title(title), variant_key(core_title(title)), number],
             )
         return store
+
+    def data_through(self) -> str:
+        """Last registration date the loaded data covers (YYYY-MM-DD), or "" if unknown (e.g. the sample)."""
+        try:
+            row = self.con.execute(f"SELECT data_through FROM {SNAPSHOT_TABLE} LIMIT 1").fetchone()
+            return str(row[0]) if row and row[0] else ""
+        except duckdb.Error:
+            return ""
 
     def _columns(self) -> set[str]:
         if not hasattr(self, "_cols"):

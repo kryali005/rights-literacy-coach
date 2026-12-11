@@ -6,6 +6,11 @@ https://copyright.gov/economic-research/usco-datasets/ into data/raw/, then:
     py scripts\\load_usco.py --inspect data\\raw\\<file>.csv   # see the columns first
     py scripts\\load_usco.py data\\raw\\*.csv                   # build data\\records.duckdb
 
+The result is a slim, music-only snapshot: song (PA), recording (SR) and
+renewal (RE) records, minus plays, films and books, and only the columns the
+checker uses. It also records the last registration date it covers, which the
+app shows next to every result. Upload that one file for the hosted app.
+
 Column names in the bulk files can change between releases, so the loader
 looks for the first matching name in COLUMN_CANDIDATES. If it can't find one,
 it stops and prints the file's columns; add the right name to the list.
@@ -15,7 +20,9 @@ from __future__ import annotations
 
 import argparse
 import glob
+import os
 import sys
+from datetime import date
 from pathlib import Path
 
 import duckdb
@@ -23,18 +30,28 @@ import duckdb
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from rights_coach.config import load_settings  # noqa: E402
 from rights_coach.normalize import core_title, variant_key  # noqa: E402
+from rights_coach.records import NON_MUSIC_WORDS, SNAPSHOT_TABLE  # noqa: E402
 
 COLUMN_CANDIDATES = {
     "registration_number": ["registration_number", "registration number", "reg_number", "copyright_number"],
     "title": ["title", "title_concatenated", "full_title", "title_statement"],
     "claimant": ["claimant", "claimants", "claimant_full_name", "claimant_name"],
     "registration_date": ["registration_date", "effective_date", "effective date of registration", "date"],
-    "type_of_work": ["type_of_work", "type of work", "registration_class", "class"],
 }
-# Optional: used to confirm writers when present; left blank when no column matches.
+# Optional columns. type_of_work is missing from the per-type files (reg_musical_work_*.csv and so on),
+# where the file name already says the type; authors confirms writers when present.
 OPTIONAL_CANDIDATES = {
+    "type_of_work": ["type_of_work", "type of work", "registration_class", "class"],
     "authors": ["authors", "author", "author_name", "author_names", "names"],
 }
+
+
+def label_from_filename(path: str) -> str:
+    """'reg_musical_work_2026_01.csv' -> 'musical work'; 'renewal_2026_01.csv' -> 'renewal'."""
+    stem = Path(path).stem.lower()
+    stem = stem.removeprefix("reg_")
+    parts = [p for p in stem.split("_") if not p.isdigit()]
+    return " ".join(parts)
 
 
 def pick(columns: list[str], wanted: str, optional: bool = False) -> str | None:
@@ -47,10 +64,27 @@ def pick(columns: list[str], wanted: str, optional: bool = False) -> str | None:
     raise SystemExit(f"No column for '{wanted}'. Columns in this file: {columns}")
 
 
+def require_cloud() -> None:
+    """Refuse to run on a personal computer: the data is built only on GitHub's servers.
+
+    GitHub Actions sets GITHUB_ACTIONS=true. Anyone who deliberately wants a local build
+    (for example a developer on a work machine) can set ALLOW_LOCAL_DATA_BUILD=1.
+    """
+    if os.environ.get("GITHUB_ACTIONS") == "true" or os.environ.get("ALLOW_LOCAL_DATA_BUILD") == "1":
+        return
+    raise SystemExit(
+        "Stopped: the music data is built only on GitHub, so it is never stored on this computer.\n"
+        "Run the 'build-data' workflow from your repo's Actions tab instead."
+    )
+
+
 def main() -> None:
+    require_cloud()
     p = argparse.ArgumentParser()
     p.add_argument("files", nargs="+")
     p.add_argument("--inspect", action="store_true", help="print the columns and 3 rows, then stop")
+    p.add_argument("--data-through", default="",
+                   help="last date the release covers, e.g. 2025-06-27 (default: latest date in the files)")
     args = p.parse_args()
     files = [f for pattern in args.files for f in glob.glob(pattern)]
     if not files:
@@ -76,20 +110,34 @@ def main() -> None:
         c = {k: pick(cols, k) for k in COLUMN_CANDIDATES}
         authors = pick(cols, "authors", optional=True)
         authors_sql = f'"{authors}"' if authors else "''"
+        tow = pick(cols, "type_of_work", optional=True)
+        tow_sql = f'"{tow}"' if tow else "'" + label_from_filename(f).replace("'", "") + "'"
         out.execute(
             f"""INSERT INTO {s.table}
             SELECT "{c['registration_number']}", "{c['title']}", "{c['claimant']}",
-                   "{c['registration_date']}", "{c['type_of_work']}", core_title("{c['title']}"),
+                   "{c['registration_date']}", {tow_sql}, core_title("{c['title']}"),
                    variant_key(core_title("{c['title']}")), {authors_sql}
             FROM read_csv_auto(?, all_varchar=true)
-            WHERE regexp_matches(upper("{c['registration_number']}"), '^(PA|SR|RE)')""",
+            WHERE regexp_matches(upper("{c['registration_number']}"), '^(PA|SR|RE)')
+              AND NOT regexp_matches(lower(coalesce({tow_sql}, '')), '{"|".join(NON_MUSIC_WORDS)}')""",
             [f],
         )
         print(f"Loaded {f}")
     out.execute(f"CREATE INDEX IF NOT EXISTS idx_core ON {s.table}(title_core)")
     out.execute(f"CREATE INDEX IF NOT EXISTS idx_variant ON {s.table}(title_variant)")
+    latest = out.execute(f"SELECT max(registration_date) FROM {s.table} "
+                         "WHERE regexp_matches(registration_date, '^\\d{4}-\\d{2}-\\d{2}')").fetchone()[0]
+    data_through = args.data_through or (latest or "")[:10]
+    out.execute(f"DROP TABLE IF EXISTS {SNAPSHOT_TABLE}")
+    out.execute(f"CREATE TABLE {SNAPSHOT_TABLE} (data_through VARCHAR, built_on VARCHAR, source VARCHAR)")
+    out.execute(f"INSERT INTO {SNAPSHOT_TABLE} VALUES (?, ?, ?)",
+                [data_through, date.today().isoformat(), "https://copyright.gov/economic-research/usco-datasets/"])
+    out.execute("CHECKPOINT")
+    out.close()
+    out = duckdb.connect(str(s.duckdb_path), read_only=True)
     total = out.execute(f"SELECT count(*) FROM {s.table}").fetchone()[0]
-    print(f"{total:,} music registrations in {s.duckdb_path}")
+    size_mb = s.duckdb_path.stat().st_size / 1e6
+    print(f"{total:,} music registrations in {s.duckdb_path} ({size_mb:,.0f} MB), covering through {data_through}")
     print(out.execute(f"SELECT substr(registration_date,1,4) AS year, count(*) AS n FROM {s.table} "
                       "GROUP BY 1 ORDER BY 1 DESC LIMIT 10").df())
 

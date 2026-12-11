@@ -28,6 +28,8 @@ CO_PUBLISHERS = "co_publishers"         # 2+ exact-title song filings within the
 TITLE_ONLY = "title_only"               # exact title, but nothing ties it to these writers
 SPELLING_VARIANT = "spelling_variant"   # only a differently spelled title matched
 
+LIVE_RECORDS_URL = "https://publicrecords.copyright.gov/"  # the Office's live search, for confirmation
+
 US_NAMES = {"", "us", "usa", "u s", "u s a", "united states", "united states of america", "america"}
 
 
@@ -53,6 +55,8 @@ class SongReport:
     country: str = ""
     us_work: bool = True
     match_basis: str = ""
+    data_through: str = ""      # last registration date the searched data covers ("" = sample/unknown)
+    live_check_url: str = ""    # where to confirm against current records, for unclear results
     song_matches: list[Match] = field(default_factory=list)
     recording_matches: list[Match] = field(default_factory=list)
     variant_matches: list[Match] = field(default_factory=list)
@@ -101,7 +105,7 @@ def score_record(title: str, writers: list[str], record: Record, s: MatchSetting
     )
 
 
-def check_song(
+def _check_song(
     store: RecordStore,
     title: str,
     writers: str = "",
@@ -188,4 +192,18 @@ def check_song(
     if not us_work:
         report.reason += (f" The song was first released outside the US ({report.country}), so US registration "
                           "is optional: it is protected under the law of that country and international treaties.")
+    return report
+
+
+def check_song(store: RecordStore, title: str, writers: str = "", year: int | None = None,
+               settings: MatchSettings | None = None, term_years: int = 95, today: date | None = None,
+               country: str = "") -> SongReport:
+    """Check one song, then say how current the data is and where to confirm unclear results."""
+    report = _check_song(store, title, writers, year, settings, term_years, today, country)
+    report.data_through = store.data_through()
+    if report.status in (NOT_FOUND, POSSIBLE):
+        report.live_check_url = LIVE_RECORDS_URL
+        if report.data_through:
+            report.reason += (f" Our data covers registrations through {report.data_through}; anything registered "
+                              "later only shows in the Copyright Office's live records.")
     return report

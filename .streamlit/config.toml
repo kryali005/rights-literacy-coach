@@ -1,0 +1,3 @@
+# Keeps the app's privacy promise: Streamlit does not send usage statistics.
+[browser]
+gatherUsageStats = false
