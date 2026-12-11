@@ -57,7 +57,9 @@ class RecordStore:
     def __init__(self, db_path: Path, table: str = "music_registrations"):
         self.db_path = Path(db_path)
         self.table = table
-        self.con = duckdb.connect(str(self.db_path), read_only=self.db_path.exists())
+        # Stay well inside Streamlit Community Cloud's memory (throttling starts near 690 MB).
+        self.con = duckdb.connect(str(self.db_path), read_only=self.db_path.exists(),
+                                  config={"memory_limit": "400MB", "threads": 2})
 
     @classmethod
     def from_csv(cls, csv_path: Path, table: str = "music_registrations") -> "RecordStore":

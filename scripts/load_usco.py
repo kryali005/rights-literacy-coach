@@ -143,8 +143,7 @@ def main() -> None:
         )
         kept = out.execute(f"SELECT count(*) FROM {s.table}").fetchone()[0] - before
         print(f"Loaded {f}: {kept:,} music records kept")
-    out.execute(f"CREATE INDEX IF NOT EXISTS idx_core ON {s.table}(title_core)")
-    out.execute(f"CREATE INDEX IF NOT EXISTS idx_variant ON {s.table}(title_variant)")
+    # No indexes: the lookups use OR/LIKE, which can't use them, and they tripled the file size.
     latest = out.execute(f"SELECT max(registration_date) FROM {s.table} "
                          "WHERE regexp_matches(registration_date, '^\\d{4}-\\d{2}-\\d{2}')").fetchone()[0]
     data_through = args.data_through or (latest or "")[:10]
