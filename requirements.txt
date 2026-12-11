@@ -1,10 +1,13 @@
-anthropic>=0.40
-duckdb>=1.1
-rapidfuzz>=3.9
-anyascii>=0.3
-requests>=2.32
-pyyaml>=6.0
-python-dotenv>=1.0
-streamlit>=1.40
-mcp>=2.3,<3
-pytest>=8.0
+# Exact versions, tested together. The hosted app installs these every time it starts,
+# so pinning stops a surprise upgrade from breaking the pilot. Dependabot proposes updates;
+# merge one only after the tests pass on it.
+anthropic==2.20.0
+duckdb==2.0.1
+rapidfuzz==3.14.7
+anyascii==0.3.3
+requests==2.34.2
+pyyaml==6.0.4
+python-dotenv==1.2.4
+streamlit==1.68.0
+mcp==2.3.0
+pytest==9.2.0
