@@ -38,6 +38,7 @@ class Profile:
     sx_registered: str = UNSURE
     sx_unclaimed_found: str = UNSURE   # found their name on SoundExchange's unclaimed lists
     mlc_lookup_found: str = UNSURE     # found their name in the MLC Artist Lookup
+    artist_name: str = ""              # optional: the name they release music under, used to pre-fill searches
 
     @classmethod
     def from_dict(cls, d: dict) -> "Profile":
@@ -48,6 +49,8 @@ class Profile:
         for k in ("mlc_member", "pro_member", "sx_registered", "sx_unclaimed_found", "mlc_lookup_found"):
             if d.get(k) in ANSWERS:
                 setattr(p, k, d[k])
+        if isinstance(d.get("artist_name"), str):
+            p.artist_name = d["artist_name"].strip()[:200]
         return p
 
 

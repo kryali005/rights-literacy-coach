@@ -32,7 +32,8 @@ from rights_coach.health import (  # noqa: E402
     MAX_SONGS, NO, STATUS_LABEL, STATUS_SYMBOL, UNSURE, YES, Profile, SongAnswers, build_health,
     from_checklist, to_checklist,
 )
-from rights_coach.places import LINKS, ORDER, PLACES, deadline_notice  # noqa: E402
+from rights_coach.places import (LINKS, ORDER, PLACES, copyright_search_url, deadline_notice,  # noqa: E402
+                                 first_writer, mlc_search_url, songview_search_url)
 from rights_coach.report import render_handout, render_report  # noqa: E402
 from rights_coach.service import check_many, data_through, get_settings, using_sample_data  # noqa: E402
 
@@ -144,6 +145,8 @@ if ss.step == 0:
     p.writes = st.checkbox("I wrote or co-wrote these songs", value=p.writes)
     p.performs = st.checkbox("I perform on the recordings", value=p.performs)
     p.owns_masters = st.checkbox("I own the recordings (I release my own music)", value=p.owns_masters)
+    p.artist_name = st.text_input("Your artist name (optional)", value=p.artist_name, max_chars=200,
+                                  help="The name you release music under. We use it to set up your searches.").strip()
 
     st.subheader("Your songs")
     typed, uploaded = st.tabs(["Type your songs", "Upload a list (CSV)"])
@@ -215,7 +218,8 @@ elif ss.step == 1:
             if records:
                 st.caption("Records: " + ", ".join(m.registration_number for m in records[:5]))
             if r.live_check_url:
-                st.link_button("Check the live Copyright Office records", r.live_check_url)
+                st.link_button("Search the live Copyright Office records for this song",
+                               copyright_search_url(r.title))
     c1, c2 = st.columns(2)
     if c1.button("← Back"):
         go(0)
@@ -228,8 +232,11 @@ elif ss.step == 1:
 elif ss.step == 2:
     sync_answers()
     p = ss.profile
-    st.markdown("For each place, open its **free public search** in a new tab, look, and answer here. "
+    st.markdown("We've set up each search for you: every **Search** button opens the official site with your "
+                "song and writer name already filled in. Look at the results, then answer here. "
                 "\"Not sure\" is fine: your plan will tell you how to find out.")
+    st.caption("These organizations don't let other apps search their records for you, so the results open on "
+               "their own sites. Rights Check never sees what they show you.")
     if not (p.writes or p.performs or p.owns_masters):
         st.warning("Go back and tick at least one box under \"About you\": songwriter, performer or recording owner.")
 
@@ -240,12 +247,16 @@ elif ss.step == 2:
         st.warning(deadline_notice())
         p.mlc_member = answer_radio("Are you a member of the MLC (or does a publisher register your songs there)?",
                                     p.mlc_member, "q_mlc_member")
-        st.link_button(mlc.search_label, mlc.search_url)
-        st.caption(mlc.how_to_search)
+        st.caption("Check that your name is listed as a writer with a share.")
         for i, s in enumerate(ss.songs):
+            st.link_button(f"Search the MLC for {s['title']}",
+                           mlc_search_url(s["title"], first_writer(s.get("writers", ""))))
             ss.answers[i].mlc = answer_radio(f"Is **{s['title']}** listed in the MLC with your name and share?",
                                              ss.answers[i].mlc, f"q_mlc_{i}")
         st.link_button("Open the MLC Artist Lookup", LINKS["mlc_artist_lookup"])
+        if p.artist_name:
+            st.caption("Your artist name, ready to paste into the lookup:")
+            st.code(p.artist_name, language=None)
         p.mlc_lookup_found = answer_radio("Did the Artist Lookup show recordings under your artist name?",
                                           p.mlc_lookup_found, "q_mlc_lookup",
                                           "It lists unmatched recordings from distributors that take part.")
@@ -257,7 +268,9 @@ elif ss.step == 2:
         st.write(sx.pays)
         p.sx_registered = answer_radio("Are you registered with SoundExchange?", p.sx_registered, "q_sx_reg")
         st.link_button(sx.search_label, sx.search_url)
-        st.caption(sx.how_to_search)
+        st.caption(sx.how_to_search + " SoundExchange's search can't be opened pre-filled, so paste your name in.")
+        if p.artist_name:
+            st.code(p.artist_name, language=None)
         p.sx_unclaimed_found = answer_radio("Did you find your artist name on SoundExchange's unclaimed lists?",
                                             p.sx_unclaimed_found, "q_sx_found")
         st.divider()
@@ -267,9 +280,11 @@ elif ss.step == 2:
         st.subheader("Your PRO (ASCAP, BMI, SESAC or GMR)")
         st.write(pro.pays)
         p.pro_member = answer_radio("Are you a member of a PRO?", p.pro_member, "q_pro_member")
-        st.link_button(pro.search_label, pro.search_url)
-        st.caption(pro.how_to_search)
+        st.caption("Songview shows a short BMI notice first; accept it to see the results. "
+                   "Check that you appear as a writer on the song.")
         for i, s in enumerate(ss.songs):
+            st.link_button(f"Search Songview for {s['title']}",
+                           songview_search_url(s["title"], first_writer(s.get("writers", ""))))
             ss.answers[i].pro = answer_radio(f"Is **{s['title']}** listed with you as a writer?",
                                              ss.answers[i].pro, f"q_pro_{i}")
 

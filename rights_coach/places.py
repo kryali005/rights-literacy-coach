@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
+from urllib.parse import quote, urlencode
 
 # Unclaimed US streaming mechanicals may be shared out by market share from this date.
 MLC_MARKET_SHARE_START = date(2027, 4, 1)
@@ -97,3 +98,46 @@ def deadline_notice(today: date | None = None) -> str:
                 "with the MLC before then gives your money the best chance of reaching you.")
     return (f"Since {when}, unclaimed US streaming royalties held by the MLC may be shared out by market share. "
             "Registering now still gets you paid for future streams.")
+
+
+# ---------- Pre-filled searches ----------
+# Each official search below accepts the song in its own web address (checked Dec 14, 2026), so one click
+# opens the results for that song. The app only builds a link; the artist's browser does the search on the
+# organization's own site. Nothing is fetched or scraped by Rights Check.
+
+def first_writer(writers: str) -> str:
+    """The first name in a 'Name; Co-writer' list."""
+    return next((w.strip() for w in str(writers or "").replace(",", ";").split(";") if w.strip()), "")
+
+
+def surname(name: str) -> str:
+    parts = name.split()
+    return parts[-1] if parts else ""
+
+
+def mlc_search_url(title: str, writer: str = "") -> str:
+    """MLC Public Work Search for a title, narrowed to a writer when given (it matches middle initials)."""
+    params = {"combinedTitles": title.strip()[:200]}
+    if writer.strip():
+        params["writerFullNames"] = writer.strip()[:200]
+    return "https://portal.themlc.com/search?" + urlencode(params) + "#work"
+
+
+def songview_search_url(title: str, writer: str = "") -> str:
+    """Songview (ASCAP, BMI, SESAC, GMR) for a title, narrowed by the writer's surname when given.
+
+    Songview shows BMI's disclaimer first, then the results."""
+    params = {"Main_Search_Text": title.strip()[:200], "Main_Search": "Title",
+              "Sub_Search_Text": "", "Sub_Search": "Please Select", "Search_Type": "all", "View_Count": "0"}
+    last = surname(writer)
+    if last:
+        params.update(Sub_Search_Text=last, Sub_Search="Writer/Composer")
+    return "https://repertoire.bmi.com/Search/Search?" + urlencode(params)
+
+
+def copyright_search_url(title: str) -> str:
+    """The Copyright Office's live public records, searching the exact title."""
+    q = '"' + title.strip()[:200].replace('"', "") + '"'
+    return ("https://publicrecords.copyright.gov/search?page_number=1&query=" + quote(q)
+            + "&field_type=%22keyword%22&records_per_page=10&sort_field=%22relevancy%22&sort_order=%22asc%22"
+            + "&model=%22%22")
