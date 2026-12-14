@@ -1,0 +1,296 @@
+"""The royalty health check: four statuses per song and one ordered action plan.
+
+Inputs are the automatic Copyright Office results plus the artist's own answers about the MLC,
+their PRO and SoundExchange (each answer is "yes", "no" or "unsure"). Nothing here is stored:
+the artist keeps their progress in a checklist file they download (see to_checklist).
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import asdict, dataclass, field
+from datetime import date
+
+from .checker import NOT_FOUND, POSSIBLE, PUBLIC_DOMAIN, REGISTERED, RENEWAL, SongReport
+from .places import LINKS, MLC_MARKET_SHARE_START, ORDER, PLACES
+
+YES, NO, UNSURE = "yes", "no", "unsure"
+ANSWERS = (YES, NO, UNSURE)
+
+# Status of one place for one song.
+OK, GAP, CHECK, NA, OPTIONAL = "ok", "gap", "check", "na", "optional"
+STATUS_LABEL = {OK: "Set up", GAP: "Needs action", CHECK: "Find out", NA: "Doesn't apply", OPTIONAL: "Optional"}
+STATUS_SYMBOL = {OK: "✓", GAP: "✗", CHECK: "?", NA: "–", OPTIONAL: "○"}
+
+CHECKLIST_FORMAT = "rights-check-checklist"
+CHECKLIST_VERSION = 1
+MAX_SONGS = 200
+
+
+@dataclass
+class Profile:
+    """What the artist says about themselves, once for all songs."""
+    writes: bool = True            # wrote or co-wrote the songs
+    performs: bool = True          # performs on the recordings
+    owns_masters: bool = True      # owns the recordings (self-released)
+    mlc_member: str = UNSURE
+    pro_member: str = UNSURE
+    sx_registered: str = UNSURE
+    sx_unclaimed_found: str = UNSURE   # found their name on SoundExchange's unclaimed lists
+    mlc_lookup_found: str = UNSURE     # found their name in the MLC Artist Lookup
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "Profile":
+        p = cls()
+        for k in ("writes", "performs", "owns_masters"):
+            if isinstance(d.get(k), bool):
+                setattr(p, k, d[k])
+        for k in ("mlc_member", "pro_member", "sx_registered", "sx_unclaimed_found", "mlc_lookup_found"):
+            if d.get(k) in ANSWERS:
+                setattr(p, k, d[k])
+        return p
+
+
+@dataclass
+class SongAnswers:
+    mlc: str = UNSURE   # song listed in the MLC Public Work Search with your share
+    pro: str = UNSURE   # song listed in Songview with you as a writer
+
+
+@dataclass
+class SongHealth:
+    title: str
+    statuses: dict[str, str]          # place key -> status
+    notes: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass
+class Action:
+    id: str
+    place: str
+    title: str
+    steps: list[str]
+    link: str
+    link_label: str
+    songs: list[str] = field(default_factory=list)
+    deadline: bool = False
+
+
+@dataclass
+class HealthReport:
+    songs: list[SongHealth]
+    actions: list[Action]
+    data_through: str = ""
+
+    @property
+    def gaps(self) -> int:
+        return sum(1 for s in self.songs for v in s.statuses.values() if v in (GAP, CHECK))
+
+    def place_summary(self) -> dict[str, dict[str, int]]:
+        out = {k: {} for k in ORDER}
+        for s in self.songs:
+            for k, v in s.statuses.items():
+                out[k][v] = out[k].get(v, 0) + 1
+        return out
+
+
+def _copyright_status(rep: SongReport) -> tuple[str, str]:
+    if rep.status in (REGISTERED, RENEWAL):
+        return OK, rep.reason
+    if rep.status == PUBLIC_DOMAIN:
+        return NA, "The original song is in the US public domain."
+    if rep.status == POSSIBLE:
+        return CHECK, rep.reason
+    if rep.status == NOT_FOUND and not rep.us_work:
+        return OPTIONAL, "First released outside the US, so US registration is optional."
+    return GAP, rep.reason
+
+
+def _membership_then_song(member: str, song: str) -> str:
+    if member == NO or song == NO:
+        return GAP
+    if member == YES and song == YES:
+        return OK
+    return CHECK
+
+
+def song_health(rep: SongReport, ans: SongAnswers, profile: Profile) -> SongHealth:
+    statuses, notes = {}, {}
+    old = rep.status == PUBLIC_DOMAIN
+    if profile.writes and not old:
+        statuses["mlc"] = _membership_then_song(profile.mlc_member, ans.mlc)
+        statuses["pro"] = _membership_then_song(profile.pro_member, ans.pro)
+    else:
+        statuses["mlc"] = statuses["pro"] = NA
+        notes["mlc"] = notes["pro"] = ("The original song is public domain; only your own arrangement can be registered."
+                                       if old else "Only songwriters register songs here.")
+    if profile.performs or profile.owns_masters:
+        statuses["soundexchange"] = {YES: OK, NO: GAP}.get(profile.sx_registered, CHECK)
+    else:
+        statuses["soundexchange"] = NA
+        notes["soundexchange"] = "Only performers and recording owners register here."
+    statuses["copyright"], notes["copyright"] = _copyright_status(rep)
+    return SongHealth(title=rep.title, statuses=statuses, notes=notes)
+
+
+def build_actions(reports: list[SongReport], answers: list[SongAnswers], profile: Profile,
+                  health: list[SongHealth]) -> list[Action]:
+    acts: list[Action] = []
+    writer_songs = [(r, a) for r, a, h in zip(reports, answers, health) if h.statuses["mlc"] != NA]
+
+    # 1. The MLC: the nearest deadline, so first.
+    if writer_songs:
+        if profile.mlc_member == NO:
+            acts.append(Action("mlc-join", "mlc", "Become a free member of the MLC", [
+                "Click Get started on the MLC site and choose the option for self-administered songwriters "
+                "(you have no publisher, or you kept the right to register your own share).",
+                "Membership is free. Keep your login: you will register songs from your account.",
+            ], LINKS["mlc_join"], "Get started with the MLC", deadline=True))
+        elif profile.mlc_member == UNSURE:
+            acts.append(Action("mlc-check-member", "mlc", "Find out whether you already have an MLC account", [
+                "Try signing in with the email you use for music. If you have a publisher or administrator, "
+                "ask them: they may register your songs for you.",
+                "If you have no account and no publisher, become a free member.",
+            ], LINKS["mlc_portal"], "Sign in to the MLC Portal", deadline=True))
+        missing = [r.title for r, a in writer_songs if a.mlc == NO]
+        if missing:
+            acts.append(Action("mlc-register", "mlc", "Register these songs with the MLC", [
+                "Sign in to the MLC Portal and open the Works Registration tools.",
+                "For each song, add the title, every writer and each writer's share.",
+                "Then use the Matching Tool to link your recordings (ISRC codes from your distributor) to the song.",
+            ], LINKS["mlc_portal"], "Sign in to the MLC Portal", songs=missing, deadline=True))
+        unsure = [r.title for r, a in writer_songs if a.mlc == UNSURE]
+        if unsure:
+            p = PLACES["mlc"]
+            acts.append(Action("mlc-lookup", "mlc", "Look these songs up in the MLC Public Work Search", [
+                p.how_to_search,
+                "If a song is listed but your share is missing, sign in and use the Claiming Tool to claim it. "
+                "If it isn't listed, register it.",
+            ], p.search_url, p.search_label, songs=unsure, deadline=True))
+        if profile.mlc_lookup_found == YES:
+            acts.append(Action("mlc-claim-unmatched", "mlc", "Match the recordings the MLC found under your name", [
+                "Sign in to the MLC Portal and open the Matching Tool.",
+                "Search for the recordings from the Artist Lookup and propose a match to your registered songs.",
+            ], LINKS["mlc_portal"], "Sign in to the MLC Portal", deadline=True))
+        elif profile.mlc_lookup_found == UNSURE:
+            acts.append(Action("mlc-artist-lookup", "mlc", "Search your artist name in the MLC Artist Lookup", [
+                "Search your artist name. A result means the MLC is holding unmatched royalties for recordings "
+                "released through your distributor.",
+                "No result doesn't mean nothing is owed: it covers distributors that take part.",
+            ], LINKS["mlc_artist_lookup"], "Open the MLC Artist Lookup", deadline=True))
+
+    # 2. SoundExchange: often money already waiting for unregistered artists.
+    if profile.performs or profile.owns_masters:
+        if profile.sx_unclaimed_found == UNSURE:
+            p = PLACES["soundexchange"]
+            acts.append(Action("sx-unclaimed-search", "soundexchange",
+                               "Check whether SoundExchange is holding money for you", [p.how_to_search],
+                               p.search_url, p.search_label))
+        if profile.sx_registered == NO:
+            acts.append(Action("sx-register", "soundexchange", "Register with SoundExchange (free)", [
+                "Register as a recording artist, and as a recording owner if you release your own music.",
+                "After registering, use SoundExchange Direct to search and claim your recordings.",
+            ], LINKS["sx_register"], "Register with SoundExchange"))
+        elif profile.sx_registered == UNSURE:
+            acts.append(Action("sx-check-registration", "soundexchange",
+                               "Find out whether you're registered with SoundExchange", [
+                "Try signing in to SoundExchange Direct. If you can't, register: it's free.",
+            ], LINKS["sx_direct"], "Open SoundExchange Direct"))
+        if profile.sx_unclaimed_found == YES:
+            acts.append(Action("sx-claim", "soundexchange", "Claim the royalties SoundExchange is holding for you", [
+                "Once registered, sign in to SoundExchange Direct and claim your recordings so the held royalties "
+                "can be paid to you.",
+            ], LINKS["sx_direct"], "Open SoundExchange Direct"))
+
+    # 3. A PRO: performance royalties.
+    if writer_songs:
+        if profile.pro_member == NO:
+            acts.append(Action("pro-join", "pro", "Join a PRO (free for songwriters)", [
+                "Choose one PRO. BMI and ASCAP are both free for songwriters.",
+                "You get a writer ID (IPI number): add it to your MLC and SoundExchange profiles too.",
+            ], LINKS["pro_join_bmi"], "Join BMI (or choose ASCAP)"))
+        elif profile.pro_member == UNSURE:
+            acts.append(Action("pro-check-member", "pro", "Find out whether you already belong to a PRO", [
+                "Search your own name as a writer in Songview. If you're listed, you're a member: sign in to "
+                "that PRO's site. If not, join one.",
+            ], PLACES["pro"].search_url, PLACES["pro"].search_label))
+        missing = [r.title for r, a in writer_songs if a.pro == NO]
+        if missing:
+            acts.append(Action("pro-register", "pro", "Register these songs with your PRO", [
+                "Sign in to your PRO's member site and register each song with every writer and their share.",
+            ], PLACES["pro"].search_url, "Check them in Songview afterwards", songs=missing))
+        unsure = [r.title for r, a in writer_songs if a.pro == UNSURE]
+        if unsure:
+            p = PLACES["pro"]
+            acts.append(Action("pro-lookup", "pro", "Look these songs up in Songview", [p.how_to_search],
+                               p.search_url, p.search_label, songs=unsure))
+
+    # 4. Copyright Office: protection, not payment.
+    co_missing = [h.title for h in health if h.statuses["copyright"] == GAP]
+    if co_missing:
+        acts.append(Action("co-register", "copyright", "Consider registering these songs with the Copyright Office", [
+            "Registration doesn't pay royalties, but it's the public record of ownership and lets you take "
+            "action if your song is copied.",
+            "Register the song (musical work) and, if you own it, the recording: they are separate.",
+        ], LINKS["co_register"], "Copyright Office: performing arts registration", songs=co_missing))
+    co_check = [h.title for h in health if h.statuses["copyright"] == CHECK]
+    if co_check:
+        acts.append(Action("co-confirm", "copyright", "Confirm these songs in the Copyright Office live records", [
+            PLACES["copyright"].how_to_search,
+            "A matching title alone may be someone else's song: look for your name as author or claimant.",
+        ], LINKS["co_live"], PLACES["copyright"].search_label, songs=co_check))
+    return acts
+
+
+def build_health(reports: list[SongReport], answers: list[SongAnswers], profile: Profile) -> HealthReport:
+    health = [song_health(r, a, profile) for r, a in zip(reports, answers)]
+    data_through = next((r.data_through for r in reports if r.data_through), "")
+    return HealthReport(songs=health, actions=build_actions(reports, answers, profile, health),
+                        data_through=data_through)
+
+
+# --- The checklist file the artist keeps (nothing is stored on our side) ---
+
+def to_checklist(songs: list[dict], profile: Profile, answers: list[SongAnswers], done: set[str],
+                 today: date | None = None) -> str:
+    return json.dumps({
+        "format": CHECKLIST_FORMAT, "version": CHECKLIST_VERSION,
+        "saved": (today or date.today()).isoformat(),
+        "songs": [{k: s.get(k, "") for k in ("title", "writers", "year", "country")} for s in songs],
+        "profile": asdict(profile),
+        "answers": [asdict(a) for a in answers],
+        "done": sorted(done),
+    }, indent=2, ensure_ascii=False)
+
+
+def from_checklist(text: str) -> tuple[list[dict], Profile, list[SongAnswers], set[str]]:
+    """Read a checklist file back. Raises ValueError with a plain message if it isn't one."""
+    try:
+        data = json.loads(text)
+    except (json.JSONDecodeError, TypeError) as e:
+        raise ValueError("That file isn't a Rights Check checklist.") from e
+    if not isinstance(data, dict) or data.get("format") != CHECKLIST_FORMAT:
+        raise ValueError("That file isn't a Rights Check checklist.")
+    if data.get("version") != CHECKLIST_VERSION:
+        raise ValueError("That checklist was saved by a different version of Rights Check.")
+    songs = []
+    for s in (data.get("songs") or [])[:MAX_SONGS]:
+        if isinstance(s, dict) and str(s.get("title", "")).strip():
+            year = s.get("year")
+            songs.append({"title": str(s["title"])[:200], "writers": str(s.get("writers", ""))[:300],
+                          "year": int(year) if str(year).isdigit() else "",
+                          "country": str(s.get("country", ""))[:60]})
+    raw_answers = data.get("answers") or []
+    answers = []
+    for i in range(len(songs)):
+        a = raw_answers[i] if i < len(raw_answers) and isinstance(raw_answers[i], dict) else {}
+        answers.append(SongAnswers(mlc=a.get("mlc") if a.get("mlc") in ANSWERS else UNSURE,
+                                   pro=a.get("pro") if a.get("pro") in ANSWERS else UNSURE))
+    profile = Profile.from_dict(data.get("profile") or {})
+    done = {str(x)[:40] for x in (data.get("done") or []) if isinstance(x, str)}
+    return songs, profile, answers, done
+
+
+__all__ = ["Profile", "SongAnswers", "SongHealth", "Action", "HealthReport", "build_health", "to_checklist",
+           "from_checklist", "STATUS_LABEL", "STATUS_SYMBOL", "MLC_MARKET_SHARE_START", "YES", "NO", "UNSURE",
+           "OK", "GAP", "CHECK", "NA", "OPTIONAL"]

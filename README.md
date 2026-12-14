@@ -117,6 +117,18 @@ To host it for others: `python mcp_server\server.py --http --host 0.0.0.0 --port
 
 Code: MIT. Knowledge notes in `knowledge/`: CC BY 4.0. Copyright Office data: US government work.
 
+## The royalty health check
+
+Music money for an independent artist in the US is collected in four places, and each pays only if the artist is registered there. The app walks through all four in five steps:
+
+1. **Your songs:** type them or upload a CSV; say whether you wrote them, perform on them and own the recordings.
+2. **Copyright check (automatic):** searches the Copyright Office music records. This protects songs but pays nothing.
+3. **Royalty checks (guided):** for the MLC, SoundExchange and your PRO, a button opens the organization's free public search and the artist answers Yes / No / Not sure.
+4. **Your plan:** one action per gap, most urgent first (MLC actions carry the April 2027 market share deadline), each with the official link. Tick actions off as you go.
+5. **Report and save:** a printable Royalty Health Report, and a checklist file the artist keeps and loads later to pick up where they left off. Nothing is stored on our side.
+
+Workshop hosts can try it with made-up sample songs and download a one-page handout. The logic lives in `rights_coach/places.py` (the four places and their official links), `rights_coach/health.py` (statuses and the action plan) and `rights_coach/report.py` (the report and handout). Rights Check never collects money, charges a fee or files anything on an artist's behalf.
+
 ## Hosting the pilot (free)
 
 The project computer only holds code. The data scripts refuse to run anywhere except GitHub Actions, so the music data is never stored on a personal laptop, and the app runs on Streamlit Community Cloud, not locally.
