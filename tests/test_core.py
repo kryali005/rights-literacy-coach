@@ -168,7 +168,8 @@ def test_repo_holds_no_pilot_data_files():
     except (OSError, subprocess.CalledProcessError):
         pytest.skip("git not available")
     data_ext = (".csv", ".tsv", ".json", ".xlsx", ".xls", ".parquet", ".duckdb")
-    allowed = {"evals/test_songs.csv", "tests/fixtures/sample_records.csv"}
+    # devcontainer.json holds editor settings that Streamlit adds, never artist data.
+    allowed = {"evals/test_songs.csv", "tests/fixtures/sample_records.csv", ".devcontainer/devcontainer.json"}
     unexpected = [f for f in files if f.lower().endswith(data_ext) and f not in allowed]
     assert unexpected == [], f"Data files must not be committed: {unexpected}"
 

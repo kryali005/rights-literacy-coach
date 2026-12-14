@@ -18,3 +18,4 @@ evals/results/*.json
 *.parquet
 !evals/test_songs.csv
 !tests/fixtures/sample_records.csv
+!.devcontainer/devcontainer.json
