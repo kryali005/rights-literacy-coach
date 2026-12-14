@@ -183,3 +183,15 @@ def test_common_words_cannot_crowd_out_the_exact_title(tmp_path):
     path.write_text("\n".join(rows), encoding="utf-8")
     rep = check_song(RecordStore.from_csv(path), "Happy", "Someone Else", 2013, today=TODAY)
     assert [m.registration_number for m in rep.song_matches] == ["PA9999999999"]
+
+
+def test_searches_from_many_visitors_at_once(store):
+    """Several visitors searching at the same moment must all get correct answers."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    def one(_):
+        return check_song(store, "Happy", "Pharrell Williams", 2013, today=TODAY).status
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(one, range(40)))
+    assert set(results) == {"possible_match"}

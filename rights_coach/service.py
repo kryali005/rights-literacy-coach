@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import threading
 from datetime import date
 from functools import lru_cache
 from pathlib import Path
@@ -48,11 +49,19 @@ def download_records(url: str, dest: Path, timeout: int = 600) -> bool:
         return False
 
 
+_download_lock = threading.Lock()
+
+
 @lru_cache(maxsize=1)
 def data_ready() -> bool:
-    """True when the full database is available (downloading it first if RECORDS_URL is set)."""
+    """True when the full database is available (downloading it first if RECORDS_URL is set).
+
+    The lock means that when several visitors arrive while the app restarts, one downloads the
+    file and the others wait for it, instead of each starting a copy.
+    """
     s = get_settings()
-    return download_records(os.environ.get("RECORDS_URL", "").strip(), Path(s.duckdb_path))
+    with _download_lock:
+        return download_records(os.environ.get("RECORDS_URL", "").strip(), Path(s.duckdb_path))
 
 
 @lru_cache(maxsize=1)

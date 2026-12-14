@@ -84,14 +84,14 @@ class RecordStore:
     def data_through(self) -> str:
         """Last registration date the loaded data covers (YYYY-MM-DD), or "" if unknown (e.g. the sample)."""
         try:
-            row = self.con.execute(f"SELECT data_through FROM {SNAPSHOT_TABLE} LIMIT 1").fetchone()
+            row = self.con.cursor().execute(f"SELECT data_through FROM {SNAPSHOT_TABLE} LIMIT 1").fetchone()
             return str(row[0]) if row and row[0] else ""
         except duckdb.Error:
             return ""
 
     def _columns(self) -> set[str]:
         if not hasattr(self, "_cols"):
-            rows = self.con.execute(f"DESCRIBE {self.table}").fetchall()
+            rows = self.con.cursor().execute(f"DESCRIBE {self.table}").fetchall()
             self._cols = {r[0] for r in rows}
         return self._cols
 
@@ -112,7 +112,10 @@ class RecordStore:
 
         exact_where = "title_core = ?" + (" OR title_variant = ?" if has_variant else "")
         exact_params = [core] + ([key] if has_variant else [])
-        rows = self.con.execute(f"SELECT {select} FROM {self.table} WHERE {exact_where} LIMIT 2000",
+        # A cursor per search: one connection is shared by every visitor, and cursors make that safe
+        # when two searches run at the same moment.
+        cur = self.con.cursor()
+        rows = cur.execute(f"SELECT {select} FROM {self.table} WHERE {exact_where} LIMIT 2000",
                                 exact_params).fetchall()
 
         like_where, like_params = ["title_core LIKE ?"], [f"%{words[0]}%"]
@@ -120,7 +123,7 @@ class RecordStore:
         if has_variant and vwords:
             like_where.append("title_variant LIKE ?")
             like_params.append(f"%{vwords[0]}%")
-        rows += self.con.execute(
+        rows += cur.execute(
             f"SELECT {select} FROM {self.table} WHERE ({' OR '.join(like_where)}) "
             f"AND NOT ({exact_where}) LIMIT {int(limit)}", like_params + exact_params).fetchall()
         return [Record(*[(v or "") for v in row]) for row in rows]
