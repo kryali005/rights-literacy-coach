@@ -6,7 +6,7 @@ To rename the app again, change APP_NAME.
 """
 
 APP_NAME = "JiyaCues"
-TAGLINE = "A free check for independent musicians."  # the banner image carries the slogan
+TAGLINE = "A free check for independent musicians."  # the banner carries "Get your music money home." and "Don't let your royalties go to someone else."
 DISCLAIMER = "Guidance only, not legal advice."
 
 # Palette: College Navy #002244, Action Green #69BE28, Wolf Gray #A5ACAF.
