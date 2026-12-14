@@ -98,6 +98,98 @@ class HealthReport:
         return out
 
 
+# ---------- Royalty Reach: a proxy for how much of an artist's royalties can reach them ----------
+# No dollar amounts. A "money pipe" is one song at one place that pays it (the MLC, a PRO, SoundExchange).
+# The Copyright Office protects ownership but pays nothing, so it isn't counted.
+MONEY_PLACES = ("mlc", "pro", "soundexchange")
+
+# Public context, shown with its source: share of the royalty pools the MLC has processed that it still
+# holds as unmatched (7.8%) or unclaimed (6.2%), per its 2025 annual royalty recap.
+MLC_WAITING_SHARE = "1 in 7"   # 7.8% + 6.2% = 14%
+MLC_WAITING_SOURCE = "https://pages.themlc.com/2025-annual-royalty-recap"
+
+
+@dataclass
+class Reach:
+    total: int        # money pipes that apply to these songs
+    connected: int    # set up today
+    fixed: float      # gaps closed by ticked actions (partial credit while some are left)
+
+    @property
+    def now_pct(self) -> int:
+        return round(100 * self.connected / self.total) if self.total else 100
+
+    @property
+    def after_pct(self) -> int:
+        return round(100 * (self.connected + self.fixed) / self.total) if self.total else 100
+
+    @property
+    def open(self) -> float:
+        return self.total - self.connected - self.fixed
+
+    @property
+    def reached(self) -> int:
+        return round(self.connected + self.fixed)
+
+
+def royalty_reach(health: "HealthReport", done: set[str] | None = None) -> Reach:
+    """Count money pipes. A gap counts as fixed once every action for that place that covers the song
+    (or covers all songs) is ticked off."""
+    return Reach(*_pipes(health, done or set(), MONEY_PLACES))
+
+
+SONGWRITER_PLACES = ("mlc", "pro")   # the two places that pay songwriters for on-demand streams
+STREAM_CHOICES = [0, 1_000, 10_000, 100_000, 1_000_000, 10_000_000]   # 0 = not sure
+
+
+def _pipes(health: "HealthReport", done: set[str], places: tuple[str, ...]) -> tuple[int, int, float]:
+    """Count pipes. A gap earns partial credit for each of its place's actions that is ticked off, so every
+    tick moves the meter; it's fully fixed when all of them are done."""
+    total = connected = 0
+    fixed = 0.0
+    for s in health.songs:
+        for place in places:
+            status = s.statuses.get(place, NA)
+            if status in (NA, OPTIONAL):
+                continue
+            total += 1
+            if status == OK:
+                connected += 1
+                continue
+            acts = [a for a in health.actions if a.place == place and (not a.songs or s.title in a.songs)]
+            if acts:
+                fixed += sum(a.id in done for a in acts) / len(acts)
+    return total, connected, fixed
+
+
+def stream_split(health: "HealthReport", done: set[str] | None, yearly_streams: int) -> tuple[int, int] | None:
+    """Split the artist's rough yearly US streams into (set up to pay you, not set up to pay you).
+
+    A proxy, not money: the share of songwriter pipes (MLC and PRO) that are connected, applied to the streams
+    they entered, treating every song alike. None when there's nothing to split."""
+    total, connected, fixed = _pipes(health, done or set(), SONGWRITER_PLACES)
+    if not total or yearly_streams <= 0:
+        return None
+    risk = _rough(yearly_streams * (total - connected - fixed) / total)
+    return yearly_streams - risk, risk
+
+
+def _rough(n: float) -> int:
+    """Round to two significant figures, so a rough estimate doesn't look precise."""
+    if n <= 0:
+        return 0
+    from math import floor, log10
+    step = 10 ** max(0, floor(log10(n)) - 1)
+    return int(round(n / step) * step)
+
+
+def action_gain(health: "HealthReport", done: set[str], action_id: str) -> int:
+    """Royalty Reach points this one action adds, given what else is ticked."""
+    with_it = royalty_reach(health, set(done) | {action_id}).after_pct
+    without = royalty_reach(health, set(done) - {action_id}).after_pct
+    return with_it - without
+
+
 def _copyright_status(rep: SongReport) -> tuple[str, str]:
     if rep.status in (REGISTERED, RENEWAL):
         return OK, rep.reason
@@ -295,6 +387,6 @@ def from_checklist(text: str) -> tuple[list[dict], Profile, list[SongAnswers], s
     return songs, profile, answers, done
 
 
-__all__ = ["Profile", "SongAnswers", "SongHealth", "Action", "HealthReport", "build_health", "to_checklist",
+__all__ = ["Reach", "royalty_reach", "stream_split", "action_gain", "STREAM_CHOICES", "MONEY_PLACES", "Profile", "SongAnswers", "SongHealth", "Action", "HealthReport", "build_health", "to_checklist",
            "from_checklist", "STATUS_LABEL", "STATUS_SYMBOL", "MLC_MARKET_SHARE_START", "YES", "NO", "UNSURE",
            "OK", "GAP", "CHECK", "NA", "OPTIONAL"]

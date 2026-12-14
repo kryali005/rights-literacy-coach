@@ -20,6 +20,9 @@ PLACE_CARDS = [
     ("Copyright Office", "No pay, but the official record that you own your songs", NAVY, "#E6ECF2"),
 ]
 
+REACH_NOTE = ("Royalty Reach counts the places each song is set up to be paid. "
+              "It's not a dollar amount or a promise of payment.")
+
 HOWTO_WHY = (
     "US music money is collected in **four places**. Each pays only if you're registered. From **April 2027**, "
     "the MLC may share out unclaimed streaming royalties instead of paying the songwriter."

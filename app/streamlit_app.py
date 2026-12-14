@@ -28,11 +28,11 @@ except Exception:
     pass
 
 from rights_coach.brand import (APP_NAME, DISCLAIMER, HOWTO_STEPS, HOWTO_TIPS, HOWTO_WHAT,  # noqa: E402
-                                HOWTO_WHY, PLACE_CARDS, TAGLINE)
+                                HOWTO_WHY, PLACE_CARDS, REACH_NOTE, TAGLINE)
 from rights_coach.coach import explain  # noqa: E402
 from rights_coach.health import (  # noqa: E402
-    MAX_SONGS, NO, STATUS_LABEL, STATUS_SYMBOL, UNSURE, YES, Profile, SongAnswers, build_health,
-    from_checklist, to_checklist,
+    MAX_SONGS, MLC_WAITING_SHARE, MLC_WAITING_SOURCE, NO, STATUS_LABEL, STATUS_SYMBOL, UNSURE, YES, Profile, SongAnswers, build_health,
+    STREAM_CHOICES, action_gain, from_checklist, royalty_reach, stream_split, to_checklist,
 )
 from rights_coach.places import (LINKS, ORDER, PLACES, copyright_search_url, deadline_notice,  # noqa: E402
                                  first_writer, mlc_search_url, songview_search_url)
@@ -68,6 +68,30 @@ def place_cards_html() -> str:
         f"<div style='font-size:.88rem;color:#334455'>{text}</div></div>"
         for name, text, fg, bg in PLACE_CARDS)
     return f"<div style='display:flex;flex-wrap:wrap;gap:.6rem;margin:.4rem 0 1rem'>{cards}</div>"
+
+
+def gauge_html(now_pct: int, after_pct: int, split: tuple[int, int] | None) -> str:
+    """The royalty gauge. Only numbers we computed go into this HTML, never anything a visitor typed."""
+    tiles = ""
+    if split:
+        safe, risk = split
+        tiles = ("<div style='display:flex;gap:12px;margin:0 0 14px;flex-wrap:wrap'>"
+                 "<div style='flex:1 1 180px;background:#FCEDEA;border-radius:8px;padding:10px 14px'>"
+                 "<div style='font-size:13px;color:#8a2b1b'>Streams not set up to pay you</div>"
+                 f"<div style='font-size:28px;font-weight:600;color:#8a2b1b'>{risk:,}</div></div>"
+                 "<div style='flex:1 1 180px;background:#EEF8E6;border-radius:8px;padding:10px 14px'>"
+                 "<div style='font-size:13px;color:#2E5E12'>Streams set up to pay you</div>"
+                 f"<div style='font-size:28px;font-weight:600;color:#2E5E12'>{safe:,}</div></div></div>")
+    gain = after_pct - now_pct
+    return (tiles +
+            "<div style='display:flex;justify-content:space-between;align-items:baseline;color:#002244'>"
+            "<span style='font-weight:600'>Royalty Reach</span>"
+            f"<span><span style='font-size:26px;font-weight:600'>{after_pct}%</span>"
+            + (f" <span style='color:#2E7D12;font-weight:600'>+{gain} pts</span>" if gain else "") + "</span></div>"
+            "<div style='height:14px;background:#EEF1F2;border-radius:7px;overflow:hidden;display:flex;margin:6px 0'>"
+            f"<div style='width:{now_pct}%;background:#002244'></div>"
+            f"<div style='width:{gain}%;background:#69BE28'></div></div>"
+            "<div style='font-size:12px;color:#5b6b7a'>Navy: already set up. Green: fixed by actions you've ticked.</div>")
 
 
 def show_howto() -> None:
@@ -116,7 +140,7 @@ def current_reports():
 
 
 # ---------- Header ----------
-st.image(HERO, use_container_width=True)
+st.image(HERO, width="stretch")
 st.caption(f"{TAGLINE} {DISCLAIMER}")
 with st.sidebar:
     st.markdown(f"### 🎶 How {APP_NAME} works")
@@ -138,6 +162,8 @@ if ss.step == 0:
     st.markdown("Music money is collected in **four places**. Each pays only if you're registered. "
                 "See where your songs stand in about 15 minutes.")
     st.html(place_cards_html())
+    st.markdown(f"📊 **{MLC_WAITING_SHARE} streaming royalties** at the MLC is still waiting to be matched or "
+                f"claimed. ([MLC, 2025]({MLC_WAITING_SOURCE}))")
     with st.expander("New here? How it works"):
         show_howto()
     st.markdown(
@@ -331,13 +357,28 @@ elif ss.step == 3:
     health = build_health(reports, ss.answers, ss.profile)
     ss.health = health
     actions = health.actions
+    for a in actions:   # read ticks first, so the gauge above the checkboxes is never one click behind
+        if f"done_{a.id}" in ss:
+            (ss.done.add if ss[f"done_{a.id}"] else ss.done.discard)(a.id)
     done_n = sum(1 for a in actions if a.id in ss.done)
+    reach = royalty_reach(health, ss.done)
+    if reach.total:
+        with st.container(border=True):
+            st.markdown(f"📊 **{MLC_WAITING_SHARE} streaming royalties** at the MLC is still waiting to be matched "
+                        f"or claimed. ([MLC, 2025]({MLC_WAITING_SOURCE}))")
+            streams = st.selectbox(
+                "Roughly how many US streams do your songs get a year? (optional)", STREAM_CHOICES,
+                format_func=lambda n: "Not sure" if n == 0 else f"About {n:,}",
+                index=STREAM_CHOICES.index(ss.get("streams", 0)),
+                help="Your distributor's dashboard shows this. It's never stored.")
+            ss.streams = streams
+            split = stream_split(health, ss.done, streams) if ss.profile.writes else None
+            st.html(gauge_html(reach.now_pct, reach.after_pct, split))
+            st.caption(REACH_NOTE + " Stream counts are a rough split across your songs.")
     m1, m2, m3 = st.columns(3)
     m1.metric("Songs checked", len(health.songs))
     m2.metric("Things to do", len(actions))
     m3.metric("Done", done_n)
-    if actions:
-        st.progress(done_n / len(actions), text=f"{done_n} of {len(actions)} done")
     if any(a.deadline for a in actions):
         st.warning(deadline_notice())
 
@@ -350,7 +391,9 @@ elif ss.step == 3:
         st.success("All set. Nothing to do.")
     for n, a in enumerate(actions, 1):
         with st.container(border=True):
-            checked = st.checkbox(f"**{n}. {a.title}**", value=a.id in ss.done, key=f"done_{a.id}")
+            pts = action_gain(health, ss.done, a.id)
+            checked = st.checkbox(f"**{n}. {a.title}**" + (f"  :green[+{pts} pts]" if pts > 0 else ""),
+                                  value=a.id in ss.done, key=f"done_{a.id}")
             (ss.done.add if checked else ss.done.discard)(a.id)
             st.caption(PLACES[a.place].name + (" · before April 2027" if a.deadline else ""))
             if a.songs:
@@ -371,7 +414,8 @@ else:
     reports = current_reports()
     health = build_health(reports, ss.answers, ss.profile)
     st.markdown("**Save both files:** the report to read or print, the checklist to pick up later.")
-    st.download_button("Download my Royalty Health Report", render_report(health, ss.done),
+    st.download_button("Download my Royalty Health Report",
+                       render_report(health, ss.done, streams=ss.get("streams", 0) if ss.profile.writes else 0),
                        "royalty_health_report.html", "text/html", type="primary")
     st.caption("Open it in a browser to print or save as PDF.")
     st.download_button("Download my checklist",

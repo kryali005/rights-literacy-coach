@@ -10,7 +10,8 @@ from datetime import date
 from html import escape
 
 from .brand import APP_NAME
-from .health import STATUS_LABEL, STATUS_SYMBOL, HealthReport
+from .brand import REACH_NOTE
+from .health import MLC_WAITING_SHARE, STATUS_LABEL, STATUS_SYMBOL, HealthReport, royalty_reach, stream_split
 from .places import MLC_DEADLINE_SOURCE, ORDER, PLACES, deadline_notice
 
 _CSS = """
@@ -32,7 +33,7 @@ def _page(title: str, body: str) -> str:
 
 
 def render_report(health: HealthReport, done: set[str] | None = None, artist: str = "",
-                  today: date | None = None) -> str:
+                  today: date | None = None, streams: int = 0) -> str:
     done = done or set()
     today = today or date.today()
     parts = [f"<h1>Royalty Health Report</h1>"
@@ -43,6 +44,18 @@ def render_report(health: HealthReport, done: set[str] | None = None, artist: st
     finished = sum(1 for a in health.actions if a.id in done)
     parts.append(f"<p><b>{len(health.songs)} song{'s' if len(health.songs) != 1 else ''} checked.</b> "
                  f"{total} action{'s' if total != 1 else ''} in your plan, {finished} done.</p>")
+    reach = royalty_reach(health, done)
+    if reach.total:
+        parts.append(f"<p><b>Royalty Reach: {reach.now_pct}% today</b>"
+                     + (f", {reach.after_pct}% with the actions you've ticked off" if reach.fixed else "")
+                     + f" (about {reach.reached} of {reach.total} money pipes connected). "
+                     f"<span class='muted'>{escape(REACH_NOTE)}</span></p>")
+    split = stream_split(health, done, streams)
+    if split:
+        parts.append(f"<p>Of about {streams:,} US streams a year: <b>{split[1]:,} not set up to pay you</b>, "
+                     f"{split[0]:,} set up to pay you (a rough split across your songs).</p>")
+    parts.append(f"<p class='muted'>Context: {MLC_WAITING_SHARE} streaming royalties at the MLC is still waiting "
+                 "to be matched or claimed (MLC 2025 annual royalty recap).</p>")
     if any(a.deadline for a in health.actions):
         parts.append(f"<div class='notice'><b>Deadline:</b> {escape(deadline_notice(today))} "
                      f"<span class='link'>Source: {escape(MLC_DEADLINE_SOURCE)}</span></div>")
