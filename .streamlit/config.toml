@@ -2,7 +2,7 @@
 [browser]
 gatherUsageStats = false
 
-# Razz Matazz look: bright violet buttons on a warm white page.
+# JiyaCues look: bright violet buttons on a warm white page.
 [theme]
 base = "light"
 primaryColor = "#7B2FF7"

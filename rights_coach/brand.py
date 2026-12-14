@@ -5,7 +5,7 @@ checklist file format keep their original names, so saved checklists and shared 
 To rename the app again, change APP_NAME.
 """
 
-APP_NAME = "Razz Matazz"
+APP_NAME = "JiyaCues"
 TAGLINE = "A free check for independent musicians."  # the banner image carries the slogan
 DISCLAIMER = "Guidance only, not legal advice."
 

@@ -1,4 +1,4 @@
-"""Razz Matazz (formerly Rights Check): a five-step royalty health check for independent artists.
+"""JiyaCues (formerly Rights Check): a five-step royalty health check for independent artists.
 
 1 Your songs  2 Copyright check  3 Royalty checks  4 Your plan  5 Report and save
 
