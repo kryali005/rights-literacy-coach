@@ -11,6 +11,7 @@ import json
 from dataclasses import asdict, dataclass, field
 from datetime import date
 
+from .brand import APP_NAME
 from .checker import NOT_FOUND, POSSIBLE, PUBLIC_DOMAIN, REGISTERED, RENEWAL, SongReport
 from .places import LINKS, MLC_MARKET_SHARE_START, ORDER, PLACES
 
@@ -271,11 +272,11 @@ def from_checklist(text: str) -> tuple[list[dict], Profile, list[SongAnswers], s
     try:
         data = json.loads(text)
     except (json.JSONDecodeError, TypeError) as e:
-        raise ValueError("That file isn't a Rights Check checklist.") from e
+        raise ValueError(f"That file isn't a {APP_NAME} checklist.") from e
     if not isinstance(data, dict) or data.get("format") != CHECKLIST_FORMAT:
-        raise ValueError("That file isn't a Rights Check checklist.")
+        raise ValueError(f"That file isn't a {APP_NAME} checklist.")
     if data.get("version") != CHECKLIST_VERSION:
-        raise ValueError("That checklist was saved by a different version of Rights Check.")
+        raise ValueError(f"That checklist was saved by a different version of {APP_NAME}.")
     songs = []
     for s in (data.get("songs") or [])[:MAX_SONGS]:
         if isinstance(s, dict) and str(s.get("title", "")).strip():

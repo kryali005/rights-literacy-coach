@@ -1,3 +1,15 @@
 # Keeps the app's privacy promise: Streamlit does not send usage statistics.
 [browser]
 gatherUsageStats = false
+
+# Razz Matazz look: bright violet buttons on a warm white page.
+[theme]
+base = "light"
+primaryColor = "#7B2FF7"
+backgroundColor = "#FFFCF7"
+secondaryBackgroundColor = "#F3ECFF"
+textColor = "#1F1A2E"
+linkColor = "#C2255C"
+baseRadius = "0.75rem"
+font = "sans-serif"
+headingFont = "sans-serif"

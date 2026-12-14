@@ -1,4 +1,4 @@
-"""Rights Check: a five-step royalty health check for independent artists.
+"""Razz Matazz (formerly Rights Check): a five-step royalty health check for independent artists.
 
 1 Your songs  2 Copyright check  3 Royalty checks  4 Your plan  5 Report and save
 
@@ -27,6 +27,8 @@ try:  # hosted secrets -> environment, before the service layer reads them
 except Exception:
     pass
 
+from rights_coach.brand import (APP_NAME, DISCLAIMER, HOWTO_STEPS, HOWTO_TIPS, HOWTO_WHAT,  # noqa: E402
+                                HOWTO_WHY, PLACE_CARDS, TAGLINE)
 from rights_coach.coach import explain  # noqa: E402
 from rights_coach.health import (  # noqa: E402
     MAX_SONGS, NO, STATUS_LABEL, STATUS_SYMBOL, UNSURE, YES, Profile, SongAnswers, build_health,
@@ -53,7 +55,27 @@ SAMPLE_SONGS = [  # made-up songs for workshops and demos
     {"title": "Paper Boats", "writers": "Sam Rivera", "year": 2021, "country": "US"},
 ]
 
-st.set_page_config(page_title="Rights Check", page_icon="🎵")
+st.set_page_config(page_title=APP_NAME, page_icon="🎶")
+HERO = (Path(__file__).resolve().parent / "assets" / "hero.svg").read_text(encoding="utf-8")
+STEP_ICONS = ["🎤", "📜", "🔎", "🗺️", "💾"]
+
+
+def place_cards_html() -> str:
+    """The four places as colored cards. Static text from brand.py only, never anything a visitor typed."""
+    cards = "".join(
+        f"<div style='flex:1 1 150px;background:{bg};border-left:6px solid {fg};border-radius:12px;"
+        f"padding:.7rem .8rem'><div style='font-weight:700;color:{fg}'>{name}</div>"
+        f"<div style='font-size:.88rem;color:#1F1A2E'>{text}</div></div>"
+        for name, text, fg, bg in PLACE_CARDS)
+    return f"<div style='display:flex;flex-wrap:wrap;gap:.6rem;margin:.4rem 0 1rem'>{cards}</div>"
+
+
+def show_howto() -> None:
+    st.markdown(f"**Why it matters.** {HOWTO_WHY}")
+    st.markdown(f"**What {APP_NAME} does.** {HOWTO_WHAT}")
+    st.markdown("**How to use it.**\n\n" + "\n".join(
+        f"{i}. {STEP_ICONS[i - 1]} **{name}.** {text}" for i, (name, text) in enumerate(HOWTO_STEPS, 1)))
+    st.markdown("**Tips.**\n\n" + "\n".join(f"- {t}" for t in HOWTO_TIPS))
 ss = st.session_state
 ss.setdefault("step", 0)
 ss.setdefault("songs", [])
@@ -94,20 +116,31 @@ def current_reports():
 
 
 # ---------- Header ----------
-st.title("Rights Check")
-st.caption("A free check for independent musicians: are your songs set up to get paid? "
-           "Guidance only, not legal advice.")
+st.image(HERO, use_container_width=True)
+st.caption(f"{TAGLINE} {DISCLAIMER}")
+with st.sidebar:
+    st.markdown(f"### 🎶 How {APP_NAME} works")
+    for i, (name, text) in enumerate(HOWTO_STEPS):
+        here = i == ss.step
+        st.markdown(f"{'**' if here else ''}{STEP_ICONS[i]} {i + 1}. {name}{' ← you are here**' if here else ''}"
+                    f"  \n<span style='font-size:.85rem'>{text}</span>", unsafe_allow_html=True)
+    st.divider()
+    st.markdown("**Tips**\n\n" + "\n".join(f"- {t}" for t in HOWTO_TIPS))
 with st.spinner("Getting the Copyright Office records ready (the first visit can take a minute)..."):
     demo = using_sample_data()
 if demo:
     st.info("Demo mode: searching a small verified sample of Copyright Office records, not the full dataset.")
-st.progress((ss.step + 1) / len(STEPS), text=f"Step {ss.step + 1} of {len(STEPS)}: {STEPS[ss.step]}")
+st.progress((ss.step + 1) / len(STEPS),
+            text=f"{STEP_ICONS[ss.step]} Step {ss.step + 1} of {len(STEPS)}: {STEPS[ss.step]}")
 
 # ---------- Step 1: Your songs ----------
 if ss.step == 0:
     st.markdown("Music money in the US is collected in **four places**, and each one pays only if you're "
-                "registered there. In about 15 minutes for 10 songs, Rights Check shows where each song stands "
+                f"registered there. In about 15 minutes for 10 songs, {APP_NAME} shows where each song stands "
                 "and gives you a step-by-step plan to fix the gaps.")
+    st.html(place_cards_html())
+    with st.expander(f"New here? How {APP_NAME} works (2-minute read)"):
+        show_howto()
     st.markdown(
         "**Your privacy:** songs and answers are not stored after you close this page. You download your own "
         "checklist to come back later. If AI explanations are on, song titles and writer names are sent to "
@@ -237,13 +270,13 @@ elif ss.step == 2:
                 "song and writer name already filled in. Look at the results, then answer here. "
                 "\"Not sure\" is fine: your plan will tell you how to find out.")
     st.caption("These organizations don't let other apps search their records for you, so the results open on "
-               "their own sites. Rights Check never sees what they show you.")
+               f"their own sites. {APP_NAME} never sees what they show you.")
     if not (p.writes or p.performs or p.owns_masters):
         st.warning("Go back and tick at least one box under \"About you\": songwriter, performer or recording owner.")
 
     if p.writes:
         mlc = PLACES["mlc"]
-        st.subheader("The MLC")
+        st.subheader(":violet[🎼 The MLC]")
         st.write(mlc.pays)
         st.warning(deadline_notice())
         p.mlc_member = answer_radio("Are you a member of the MLC (or does a publisher register your songs there)?",
@@ -265,7 +298,7 @@ elif ss.step == 2:
 
     if p.performs or p.owns_masters:
         sx = PLACES["soundexchange"]
-        st.subheader("SoundExchange")
+        st.subheader(":orange[📻 SoundExchange]")
         st.write(sx.pays)
         p.sx_registered = answer_radio("Are you registered with SoundExchange?", p.sx_registered, "q_sx_reg")
         st.link_button(sx.search_label, sx.search_url)
@@ -278,7 +311,7 @@ elif ss.step == 2:
 
     if p.writes:
         pro = PLACES["pro"]
-        st.subheader("Your PRO (ASCAP, BMI, SESAC or GMR)")
+        st.subheader(":blue[🎙️ Your PRO (ASCAP, BMI, SESAC or GMR)]")
         st.write(pro.pays)
         p.pro_member = answer_radio("Are you a member of a PRO?", p.pro_member, "q_pro_member")
         st.caption("Songview shows a short BMI notice first; accept it to see the results. "

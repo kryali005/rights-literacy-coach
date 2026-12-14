@@ -9,6 +9,7 @@ from __future__ import annotations
 from datetime import date
 from html import escape
 
+from .brand import APP_NAME
 from .health import STATUS_LABEL, STATUS_SYMBOL, HealthReport
 from .places import MLC_DEADLINE_SOURCE, ORDER, PLACES, deadline_notice
 
@@ -35,7 +36,7 @@ def render_report(health: HealthReport, done: set[str] | None = None, artist: st
     done = done or set()
     today = today or date.today()
     parts = [f"<h1>Royalty Health Report</h1>"
-             f"<p class='muted'>{escape(artist) + ' · ' if artist else ''}Prepared {today:%B %d, %Y} with Rights Check. "
+             f"<p class='muted'>{escape(artist) + ' · ' if artist else ''}Prepared {today:%B %d, %Y} with {APP_NAME}. "
              "Guidance only, not legal advice. Your songs were not stored.</p>"]
 
     total = len(health.actions)
@@ -76,7 +77,7 @@ def render_report(health: HealthReport, done: set[str] | None = None, artist: st
 
     parts.append("<h2>What each place does</h2><ul>")
     parts += [f"<li><b>{escape(PLACES[k].name)}:</b> {escape(PLACES[k].pays)}</li>" for k in ORDER]
-    parts.append("</ul><p class='muted'>Rights Check never collects money or charges a fee. You claim directly "
+    parts.append(f"</ul><p class='muted'>{APP_NAME} never collects money or charges a fee. You claim directly "
                  "with each organization. Questions: rightscheck.pilot@gmail.com</p>")
     return _page("Royalty Health Report", "".join(parts))
 
@@ -100,4 +101,4 @@ def render_handout(today: date | None = None) -> str:
                  "<li>Download your Royalty Health Report and your checklist file.</li>"
                  "<li>Do the first action on your plan before you leave.</li></ol>"
                  "<p class='muted'>Free and private: songs aren't stored. Guidance only, not legal advice.</p>")
-    return _page("Rights Check workshop handout", "".join(parts))
+    return _page(f"{APP_NAME} workshop handout", "".join(parts))
