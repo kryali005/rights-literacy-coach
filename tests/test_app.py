@@ -11,7 +11,7 @@ def test_five_step_flow_with_sample_songs():
     at = AppTest.from_file("../app/streamlit_app.py", default_timeout=60).run()
     assert not at.exception
     _button(at, "Try it with sample songs").click().run()
-    next(c for c in at.checkbox if c.label.startswith("I understand")).check().run()
+    at.checkbox(key="consent_box").check().run()
     _button(at, "Next: copyright").click().run()
     _button(at, "Next: royalty").click().run()
     at.radio(key="q_mlc_member").set_value("no").run()

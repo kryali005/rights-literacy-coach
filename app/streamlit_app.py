@@ -64,8 +64,8 @@ def place_cards_html() -> str:
     """The four places as colored cards. Static text from brand.py only, never anything a visitor typed."""
     cards = "".join(
         f"<div style='flex:1 1 150px;background:{bg};border-left:6px solid {fg};border-radius:12px;"
-        f"padding:.7rem .8rem'><div style='font-weight:700;color:{fg}'>{name}</div>"
-        f"<div style='font-size:.88rem;color:#1F1A2E'>{text}</div></div>"
+        f"padding:.7rem .8rem'><div style='font-weight:700;color:#002244'>{name}</div>"
+        f"<div style='font-size:.88rem;color:#334455'>{text}</div></div>"
         for name, text, fg, bg in PLACE_CARDS)
     return f"<div style='display:flex;flex-wrap:wrap;gap:.6rem;margin:.4rem 0 1rem'>{cards}</div>"
 
@@ -108,7 +108,7 @@ def sync_answers() -> None:
 def current_reports():
     key = json.dumps(ss.songs, sort_keys=True, default=str)
     if ss.reports is None or ss.reports_for != key:
-        with st.spinner(f"Checking {len(ss.songs)} songs against Copyright Office records..."):
+        with st.spinner(f"Checking {len(ss.songs)} songs..."):
             ss.reports = check_many(ss.songs)
             ss.coached = explain(ss.reports, get_settings())
             ss.reports_for = key
@@ -126,29 +126,27 @@ with st.sidebar:
                     f"  \n<span style='font-size:.85rem'>{text}</span>", unsafe_allow_html=True)
     st.divider()
     st.markdown("**Tips**\n\n" + "\n".join(f"- {t}" for t in HOWTO_TIPS))
-with st.spinner("Getting the Copyright Office records ready (the first visit can take a minute)..."):
+with st.spinner("Loading records (the first visit takes a minute)..."):
     demo = using_sample_data()
 if demo:
-    st.info("Demo mode: searching a small verified sample of Copyright Office records, not the full dataset.")
+    st.info("Demo mode: searching a small sample of records.")
 st.progress((ss.step + 1) / len(STEPS),
             text=f"{STEP_ICONS[ss.step]} Step {ss.step + 1} of {len(STEPS)}: {STEPS[ss.step]}")
 
 # ---------- Step 1: Your songs ----------
 if ss.step == 0:
-    st.markdown("Music money in the US is collected in **four places**, and each one pays only if you're "
-                f"registered there. In about 15 minutes for 10 songs, {APP_NAME} shows where each song stands "
-                "and gives you a step-by-step plan to fix the gaps.")
+    st.markdown("Music money is collected in **four places**. Each pays only if you're registered. "
+                "See where your songs stand in about 15 minutes.")
     st.html(place_cards_html())
-    with st.expander(f"New here? How {APP_NAME} works (2-minute read)"):
+    with st.expander("New here? How it works"):
         show_howto()
     st.markdown(
-        "**Your privacy:** songs and answers are not stored after you close this page. You download your own "
-        "checklist to come back later. If AI explanations are on, song titles and writer names are sent to "
-        "Anthropic's API to write them. "
-        "[Privacy details](https://github.com/kryali005/rights-literacy-coach/blob/master/PRIVACY.md)")
+        "**Privacy:** we don't store your songs or answers. Save your checklist to come back later. "
+        "With AI explanations on, titles and writer names go to Anthropic's API. "
+        "[Details](https://github.com/kryali005/rights-literacy-coach/blob/master/PRIVACY.md)")
     if os.environ.get("FEEDBACK_URL", "").startswith("https://"):
-        st.markdown(f"Questions or feedback? Use the [private feedback form]({os.environ['FEEDBACK_URL']}). "
-                    "Please don't post your songs in GitHub issues, which are public.")
+        st.markdown(f"Feedback? Use the [private form]({os.environ['FEEDBACK_URL']}). "
+                    "Please don't post songs in public GitHub issues.")
 
     with st.expander("Coming back? Load your saved checklist"):
         saved = st.file_uploader("Your rights_check_checklist.json file", type="json", key="resume_file")
@@ -164,7 +162,7 @@ if ss.step == 0:
                 st.rerun()
 
     with st.expander("Running a workshop?"):
-        st.write("Walk a group through the check with made-up songs first, then everyone checks their own.")
+        st.write("Practice with made-up songs, then everyone checks their own.")
         c1, c2 = st.columns(2)
         if c1.button("Try it with sample songs"):
             ss.songs = [dict(s) for s in SAMPLE_SONGS]
@@ -179,7 +177,7 @@ if ss.step == 0:
     p.performs = st.checkbox("I perform on the recordings", value=p.performs)
     p.owns_masters = st.checkbox("I own the recordings (I release my own music)", value=p.owns_masters)
     p.artist_name = st.text_input("Your artist name (optional)", value=p.artist_name, max_chars=200,
-                                  help="The name you release music under. We use it to set up your searches.").strip()
+                                  help="The name you release music under. Used to set up your searches.").strip()
 
     st.subheader("Your songs")
     typed, uploaded = st.tabs(["Type your songs", "Upload a list (CSV)"])
@@ -207,7 +205,7 @@ if ss.step == 0:
         if upload and st.button("Add songs from this file"):
             rows = list(csv.DictReader(io.StringIO(upload.getvalue().decode("utf-8-sig"))))
             if not rows or "title" not in rows[0]:
-                st.error("The file needs a 'title' column. Download the template above to see the format.")
+                st.error("The file needs a 'title' column. See the template.")
             else:
                 for r in rows[: MAX_SONGS - len(ss.songs)]:
                     if str(r.get("title", "")).strip():
@@ -226,7 +224,7 @@ if ss.step == 0:
         if b2.button("Clear list"):
             ss.songs.clear()
             st.rerun()
-    ss.consent = st.checkbox("I understand the privacy note above and want to check my songs.", value=ss.consent)
+    ss.consent = st.checkbox("I've read the privacy note. Check my songs.", value=ss.consent, key="consent_box")
     if st.button("Next: copyright check →", type="primary", disabled=not (ss.songs and ss.consent)):
         sync_answers()
         go(1)
@@ -236,11 +234,10 @@ if ss.step == 0:
 elif ss.step == 1:
     reports = current_reports()
     coached = ss.get("coached", {})
-    st.markdown("**We've checked the US Copyright Office for you.** It doesn't pay royalties, but it keeps the "
-                "official record that you own your songs. Next, you'll check the three places that collect your "
-                "money: the MLC, SoundExchange and your PRO.")
+    st.markdown("**Copyright Office: checked for you.** It doesn't pay, but it's the official record that you "
+                "own your songs. Next: the three places that pay you.")
     if not demo and data_through():
-        st.caption(f"Searching US Copyright Office music registrations through {data_through()}.")
+        st.caption(f"Records through {data_through()}.")
     by_title = {s.get("title"): s for s in coached.get("songs", [])}
     for r in reports:
         with st.expander(f"{r.title}: {COPYRIGHT_LABELS[r.status]}"):
@@ -252,7 +249,7 @@ elif ss.step == 1:
             if records:
                 st.caption("Records: " + ", ".join(m.registration_number for m in records[:5]))
             if r.live_check_url:
-                st.link_button("Search the live Copyright Office records for this song",
+                st.link_button("Check the live records",
                                copyright_search_url(r.title))
     c1, c2 = st.columns(2)
     if c1.button("← Back"):
@@ -266,56 +263,53 @@ elif ss.step == 1:
 elif ss.step == 2:
     sync_answers()
     p = ss.profile
-    st.markdown("We've set up each search for you: every **Search** button opens the official site with your "
-                "song and writer name already filled in. Look at the results, then answer here. "
-                "\"Not sure\" is fine: your plan will tell you how to find out.")
-    st.caption("These organizations don't let other apps search their records for you, so the results open on "
-               f"their own sites. {APP_NAME} never sees what they show you.")
+    st.markdown("Each **Search** button opens the official site with your song filled in. Look, then answer. "
+                "Not sure? That's fine.")
+    st.caption(f"Results open on the official sites. {APP_NAME} never sees them.")
     if not (p.writes or p.performs or p.owns_masters):
-        st.warning("Go back and tick at least one box under \"About you\": songwriter, performer or recording owner.")
+        st.warning("Go back and tick at least one box under \"About you\".")
 
     if p.writes:
         mlc = PLACES["mlc"]
-        st.subheader(":violet[🎼 The MLC]")
+        st.subheader("🎼 The MLC")
         st.write(mlc.pays)
         st.warning(deadline_notice())
-        p.mlc_member = answer_radio("Are you a member of the MLC (or does a publisher register your songs there)?",
+        p.mlc_member = answer_radio("Are you an MLC member (or does a publisher register for you)?",
                                     p.mlc_member, "q_mlc_member")
-        st.caption("Check that your name is listed as a writer with a share.")
+        st.caption("Look for your name as a writer with a share.")
         for i, s in enumerate(ss.songs):
             st.link_button(f"Search the MLC for {s['title']}",
                            mlc_search_url(s["title"], first_writer(s.get("writers", ""))))
-            ss.answers[i].mlc = answer_radio(f"Is **{s['title']}** listed in the MLC with your name and share?",
+            ss.answers[i].mlc = answer_radio(f"Is **{s['title']}** listed with your name and share?",
                                              ss.answers[i].mlc, f"q_mlc_{i}")
         st.link_button("Open the MLC Artist Lookup", LINKS["mlc_artist_lookup"])
         if p.artist_name:
-            st.caption("Your artist name, ready to paste into the lookup:")
+            st.caption("Your artist name to paste:")
             st.code(p.artist_name, language=None)
-        p.mlc_lookup_found = answer_radio("Did the Artist Lookup show recordings under your artist name?",
+        p.mlc_lookup_found = answer_radio("Did the lookup show recordings under your name?",
                                           p.mlc_lookup_found, "q_mlc_lookup",
-                                          "It lists unmatched recordings from distributors that take part.")
+                                          "It lists unmatched recordings from distributors.")
         st.divider()
 
     if p.performs or p.owns_masters:
         sx = PLACES["soundexchange"]
-        st.subheader(":orange[📻 SoundExchange]")
+        st.subheader("📻 SoundExchange")
         st.write(sx.pays)
         p.sx_registered = answer_radio("Are you registered with SoundExchange?", p.sx_registered, "q_sx_reg")
         st.link_button(sx.search_label, sx.search_url)
-        st.caption(sx.how_to_search + " SoundExchange's search can't be opened pre-filled, so paste your name in.")
+        st.caption("This search can't open pre-filled. Paste your artist name:")
         if p.artist_name:
             st.code(p.artist_name, language=None)
-        p.sx_unclaimed_found = answer_radio("Did you find your artist name on SoundExchange's unclaimed lists?",
+        p.sx_unclaimed_found = answer_radio("Is your name on the unclaimed lists?",
                                             p.sx_unclaimed_found, "q_sx_found")
         st.divider()
 
     if p.writes:
         pro = PLACES["pro"]
-        st.subheader(":blue[🎙️ Your PRO (ASCAP, BMI, SESAC or GMR)]")
+        st.subheader("🎙️ Your PRO (ASCAP, BMI, SESAC or GMR)")
         st.write(pro.pays)
         p.pro_member = answer_radio("Are you a member of a PRO?", p.pro_member, "q_pro_member")
-        st.caption("Songview shows a short BMI notice first; accept it to see the results. "
-                   "Check that you appear as a writer on the song.")
+        st.caption("Accept BMI's notice to see results. Look for your name as a writer.")
         for i, s in enumerate(ss.songs):
             st.link_button(f"Search Songview for {s['title']}",
                            songview_search_url(s["title"], first_writer(s.get("writers", ""))))
@@ -351,9 +345,9 @@ elif ss.step == 3:
     st.table([{"Song": s.title, **{PLACES[k].name: f"{STATUS_SYMBOL[s.statuses[k]]} {STATUS_LABEL[s.statuses[k]]}"
                                    for k in ORDER}} for s in health.songs])
 
-    st.subheader("Your plan, most urgent first")
+    st.subheader("Your plan (most urgent first)")
     if not actions:
-        st.success("Every place is set up for these songs. Nothing to do.")
+        st.success("All set. Nothing to do.")
     for n, a in enumerate(actions, 1):
         with st.container(border=True):
             checked = st.checkbox(f"**{n}. {a.title}**", value=a.id in ss.done, key=f"done_{a.id}")
@@ -376,19 +370,17 @@ elif ss.step == 3:
 else:
     reports = current_reports()
     health = build_health(reports, ss.answers, ss.profile)
-    st.markdown("**Save both files.** The report is to read or print. The checklist lets you come back, "
-                "load it on the first step, and tick off what you've done.")
+    st.markdown("**Save both files:** the report to read or print, the checklist to pick up later.")
     st.download_button("Download my Royalty Health Report", render_report(health, ss.done),
                        "royalty_health_report.html", "text/html", type="primary")
-    st.caption("Open it in your browser, then print it or save it as a PDF.")
-    st.download_button("Download my checklist (to come back later)",
+    st.caption("Open it in a browser to print or save as PDF.")
+    st.download_button("Download my checklist",
                        to_checklist(ss.songs, ss.profile, ss.answers, ss.done),
                        "rights_check_checklist.json", "application/json")
-    st.markdown("**What happens next:** each organization pays you directly, on its own schedule, once your "
-                "registration is complete. It can take a few months for the first payment. If nothing arrives, "
-                "sign in to that organization's site and check that each song and recording is linked to you.")
+    st.markdown("**What's next:** each organization pays you directly once you're registered. The first "
+                "payment can take a few months. Nothing yet? Sign in and check each song is linked to you.")
     if os.environ.get("FEEDBACK_URL", "").startswith("https://"):
-        st.markdown(f"Two minutes to help other artists? [Tell us how it went]({os.environ['FEEDBACK_URL']}).")
+        st.markdown(f"Help other artists: [tell us how it went]({os.environ['FEEDBACK_URL']}) (2 minutes).")
     with st.expander("Technical details"):
         st.download_button("Download the Copyright Office results (JSON)",
                            json.dumps({"songs": [r.to_dict() for r in reports], "coach": ss.get("coached", {})},

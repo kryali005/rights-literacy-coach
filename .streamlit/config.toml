@@ -2,14 +2,17 @@
 [browser]
 gatherUsageStats = false
 
-# JiyaCues look: bright violet buttons on a warm white page.
+# JiyaCues look: College Navy #002244, Action Green #69BE28, Wolf Gray #A5ACAF.
+# Navy carries buttons and text (white on navy is easy to read); green and gray are accents.
 [theme]
 base = "light"
-primaryColor = "#7B2FF7"
-backgroundColor = "#FFFCF7"
-secondaryBackgroundColor = "#F3ECFF"
-textColor = "#1F1A2E"
-linkColor = "#C2255C"
+primaryColor = "#002244"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#EEF1F2"
+textColor = "#002244"
+linkColor = "#2E7D12"
+greenColor = "#69BE28"
+grayColor = "#A5ACAF"
 baseRadius = "0.75rem"
 font = "sans-serif"
 headingFont = "sans-serif"

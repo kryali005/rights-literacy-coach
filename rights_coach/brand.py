@@ -9,35 +9,34 @@ APP_NAME = "JiyaCues"
 TAGLINE = "A free check for independent musicians."  # the banner image carries the slogan
 DISCLAIMER = "Guidance only, not legal advice."
 
-# The four places, in the colors the app uses for them.
+# Palette: College Navy #002244, Action Green #69BE28, Wolf Gray #A5ACAF.
+NAVY, GREEN, GRAY = "#002244", "#69BE28", "#A5ACAF"
+
+# The four places: name, one line, accent color, card background.
 PLACE_CARDS = [
-    ("The MLC", "US streaming and download royalties for songwriters", "#7B2FF7", "#F1E8FF"),
-    ("SoundExchange", "US digital radio royalties for performers and recording owners", "#F26B1D", "#FFEEDF"),
-    ("Your PRO", "Performance royalties: radio, TV, live venues and streaming", "#1C7ED6", "#E3F0FC"),
-    ("Copyright Office", "Pays nothing, but keeps the official record that you own your songs", "#0CA678", "#E0F6EE"),
+    ("The MLC", "Streaming and download royalties for songwriters", NAVY, "#E6ECF2"),
+    ("SoundExchange", "Digital radio royalties for performers and recording owners", GREEN, "#EEF8E6"),
+    ("Your PRO", "Performance royalties: radio, TV, venues, streaming", GRAY, "#F1F2F3"),
+    ("Copyright Office", "No pay, but the official record that you own your songs", NAVY, "#E6ECF2"),
 ]
 
 HOWTO_WHY = (
-    "In the US, music money is collected in **four places**, and each one pays you only if you've registered "
-    "there. If you haven't, your royalties can sit unclaimed, and some may never reach you. From **April 2027**, "
-    "the MLC may share out unclaimed US streaming royalties by market share instead of paying the songwriter."
+    "US music money is collected in **four places**. Each pays only if you're registered. From **April 2027**, "
+    "the MLC may share out unclaimed streaming royalties instead of paying the songwriter."
 )
 HOWTO_WHAT = (
-    f"{APP_NAME} checks the Copyright Office for you, opens each royalty search with your song already filled "
-    "in, then gives you a step-by-step plan, a report and a checklist. It never collects money, registers songs "
-    "for you or charges a fee: every registration happens on the official site, in your own account."
+    f"{APP_NAME} checks the Copyright Office for you, sets up the other searches, and gives you a plan, a report "
+    "and a checklist. It never collects money, registers for you or charges a fee."
 )
 HOWTO_STEPS = [
-    ("Your songs", "Tick what applies to you, add your artist name, then type or upload your songs."),
-    ("Copyright check", "We search the Copyright Office records for you. Open each song to see what we found."),
-    ("Royalty checks", "Click each Search button. The official site opens with your song filled in. "
-                       "Answer Yes, No or Not sure."),
-    ("Your plan", "See each song's status and your actions, most urgent first. Tick them off as you go."),
-    ("Report and save", "Download your report to print or share, and your checklist to continue later."),
+    ("Your songs", "Tell us about you and add your songs."),
+    ("Copyright check", "We search the Copyright Office for you."),
+    ("Royalty checks", "Click each Search button, look, then answer."),
+    ("Your plan", "Your to-do list, most urgent first."),
+    ("Report and save", "Download your report and checklist."),
 ]
 HOWTO_TIPS = [
-    "Put your name first in Writers (\"Your Name; Co-writer\"): the searches use the first writer.",
-    "Use the name on your registrations, which may differ from your stage name.",
-    "\"Not sure\" is a fine answer. Your plan shows you how to find out.",
-    "SoundExchange's search can't open pre-filled, so copy your artist name from us and paste it in.",
+    "List your name first in Writers.",
+    "Use the name on your registrations, not only your stage name.",
+    "\"Not sure\" is fine. Your plan shows how to find out.",
 ]

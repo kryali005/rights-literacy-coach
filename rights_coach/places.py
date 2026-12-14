@@ -33,35 +33,34 @@ PLACES = {
     "mlc": Place(
         key="mlc",
         name="The MLC",
-        pays="Collects US streaming and download royalties for songwriters (\"mechanical\" royalties).",
+        pays="Pays songwriters for US streams and downloads (mechanical royalties).",
         who="Songwriters. Each co-writer who controls their own share registers it.",
         search_url="https://portal.themlc.com/search#work",
         search_label="Open the MLC Public Work Search",
-        how_to_search=("Search the song title. If you find it, open it and check that your name is listed as a "
-                       "writer with a share."),
+        how_to_search="Search the song title and check your name is listed as a writer with a share.",
     ),
     "pro": Place(
         key="pro",
         name="A PRO (ASCAP, BMI, SESAC or GMR)",
-        pays="Collects performance royalties for songwriters: radio, TV, live venues and streaming.",
+        pays="Pays songwriters when songs are performed: radio, TV, venues and streaming.",
         who="Songwriters, through one PRO of their choice. Joining BMI or ASCAP is free for songwriters.",
         search_url="https://repertoire.bmi.com/",
         search_label="Open Songview (ASCAP, BMI, SESAC and GMR songs)",
-        how_to_search="Search the song title, then check that you appear as a writer on the song.",
+        how_to_search="Search the song title and check you're listed as a writer.",
     ),
     "soundexchange": Place(
         key="soundexchange",
         name="SoundExchange",
-        pays="Collects US digital radio royalties (SiriusXM, Pandora, internet radio) for recording artists and recording owners.",
+        pays="Pays performers and recording owners for US digital radio (SiriusXM, Pandora).",
         who="The performers on a recording and whoever owns the recording (often the artist, when self-released).",
         search_url="https://www.soundexchange.com/what-we-do/for-artists-labels-and-producers/",
         search_label="Check SoundExchange's unclaimed royalties lists",
-        how_to_search="Use the search on that page to look up your artist name.",
+        how_to_search="Search your artist name on that page.",
     ),
     "copyright": Place(
         key="copyright",
         name="US Copyright Office",
-        pays="Pays nothing, but keeps the official public record of ownership and lets you take action if your song is copied.",
+        pays="Pays nothing, but is the official record that you own your songs, and lets you act if they're copied.",
         who="The owners of the song and of the recording (two separate registrations).",
         search_url="https://publicrecords.copyright.gov/",
         search_label="Open the Copyright Office live records",
@@ -93,11 +92,10 @@ def deadline_notice(today: date | None = None) -> str:
     days = days_until_deadline(today)
     when = MLC_MARKET_SHARE_START.strftime("%B %Y")
     if days > 0:
-        return (f"From {when} ({days} days from now), unclaimed US streaming royalties held by the MLC may start "
-                "to be shared out by market share instead of reaching the songwriter. Registering your songs "
-                "with the MLC before then gives your money the best chance of reaching you.")
-    return (f"Since {when}, unclaimed US streaming royalties held by the MLC may be shared out by market share. "
-            "Registering now still gets you paid for future streams.")
+        return (f"From {when} ({days} days away), the MLC may share out unclaimed streaming royalties instead "
+                "of paying songwriters. Register your songs before then.")
+    return (f"Since {when}, the MLC may share out unclaimed streaming royalties. "
+            "Register now to get paid for future streams.")
 
 
 # ---------- Pre-filled searches ----------
