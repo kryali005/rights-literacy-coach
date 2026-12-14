@@ -203,8 +203,9 @@ if ss.step == 0:
 elif ss.step == 1:
     reports = current_reports()
     coached = ss.get("coached", {})
-    st.markdown("**Place 4 of 4, checked for you: the US Copyright Office.** It pays nothing, but it's the "
-                "official record that you own your songs. The other three places, which collect money, come next.")
+    st.markdown("**We've checked the US Copyright Office for you.** It doesn't pay royalties, but it keeps the "
+                "official record that you own your songs. Next, you'll check the three places that collect your "
+                "money: the MLC, SoundExchange and your PRO.")
     if not demo and data_through():
         st.caption(f"Searching US Copyright Office music registrations through {data_through()}.")
     by_title = {s.get("title"): s for s in coached.get("songs", [])}
