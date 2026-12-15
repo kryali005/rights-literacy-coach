@@ -28,7 +28,7 @@ except Exception:
     pass
 
 from rights_coach.brand import (APP_NAME, DISCLAIMER, HOWTO_STEPS, HOWTO_TIPS, HOWTO_WHAT,  # noqa: E402
-                                HOWTO_WHY, PLACE_CARDS, REACH_NOTE, TAGLINE)
+                                HOWTO_WHY, MADE_BY, PLACE_CARDS, REACH_NOTE, TAGLINE)
 from rights_coach.coach import explain  # noqa: E402
 from rights_coach.health import (  # noqa: E402
     MAX_SONGS, MLC_WAITING_SHARE, MLC_WAITING_SOURCE, NO, STATUS_LABEL, STATUS_SYMBOL, UNSURE, YES, Profile, SongAnswers, build_health,
@@ -175,7 +175,7 @@ def current_reports():
 
 # ---------- Header ----------
 st.image(HERO, width="stretch")
-st.caption(f"{TAGLINE} {DISCLAIMER}")
+st.caption(f"{TAGLINE} {MADE_BY} {DISCLAIMER}")
 with st.sidebar:
     st.markdown(f"### 🎶 How {APP_NAME} works")
     for i, (name, text) in enumerate(HOWTO_STEPS):
