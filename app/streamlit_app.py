@@ -322,6 +322,7 @@ elif ss.step == 2:
         st.subheader("📻 SoundExchange")
         st.write(sx.pays)
         p.sx_registered = answer_radio("Are you registered with SoundExchange?", p.sx_registered, "q_sx_reg")
+        st.caption("**Note:** SoundExchange requires you to log in with your credentials to verify.")
         st.link_button(sx.search_label, sx.search_url)
         st.caption("This search can't open pre-filled. Paste your artist name:")
         if p.artist_name:
