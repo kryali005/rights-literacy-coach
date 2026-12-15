@@ -321,6 +321,7 @@ elif ss.step == 2:
         sx = PLACES["soundexchange"]
         st.subheader("📻 SoundExchange")
         st.write(sx.pays)
+        st.warning("**Note:** SoundExchange requires you to log in with your credentials to verify.")
         p.sx_registered = answer_radio("Are you registered with SoundExchange?", p.sx_registered, "q_sx_reg")
         st.link_button(sx.search_label, sx.search_url)
         st.caption("This search can't open pre-filled. Paste your artist name:")
@@ -328,7 +329,6 @@ elif ss.step == 2:
             st.code(p.artist_name, language=None)
         p.sx_unclaimed_found = answer_radio("Is your name on the unclaimed lists?",
                                             p.sx_unclaimed_found, "q_sx_found")
-        st.warning("**Note:** SoundExchange requires you to log in with your credentials to verify.")
         st.divider()
 
     if p.writes:
