@@ -33,7 +33,7 @@ from rights_coach.coach import explain  # noqa: E402
 from rights_coach.health import (  # noqa: E402
     MAX_SONGS, MLC_WAITING_SHARE, MLC_WAITING_SOURCE, NO, STATUS_LABEL, STATUS_SYMBOL, UNSURE, YES, Profile, SongAnswers, build_health,
     MLC_HISTORICAL_SOURCE, MLC_HISTORICAL_UNPAID, MONEY_NOTE, PAY_PER_MILLION_STREAMS, PAY_RATE_LABEL,
-    PAY_RATE_SOURCE, STREAM_CHOICES, action_gain, dollar_range, dollar_range_text, from_checklist, royalty_reach, stream_split, to_checklist,
+    PAY_RATE_SOURCE, RECORDING_PAY_PER_MILLION_STREAMS, RECORDING_RATE_LABEL, RECORDING_RATE_SOURCE, STREAM_CHOICES, action_gain, dollar_range, dollar_range_text, from_checklist, royalty_reach, stream_split, to_checklist,
 )
 from rights_coach.places import (LINKS, ORDER, PLACES, copyright_search_url, deadline_notice,  # noqa: E402
                                  first_writer, mlc_search_url, songview_search_url)
@@ -71,22 +71,36 @@ def place_cards_html() -> str:
     return f"<div style='display:flex;flex-wrap:wrap;gap:.6rem;margin:.4rem 0 1rem'>{cards}</div>"
 
 
-def money_html(risk_streams: int) -> str:
-    """Rough yearly dollar range for the streams not set up to pay, with its source and the guidance note.
-    Only numbers and text the app wrote go into this HTML."""
+def money_html(risk_streams: int, total_streams: int) -> str:
+    """Rough yearly dollar ranges: songwriter royalties at stake on streams not set up to pay, and the separate
+    recording side on all streams, each with its source, then the guidance note. Only numbers and text the app
+    wrote go into this HTML."""
     rng = dollar_range(risk_streams)
-    if not rng:
+    rec = dollar_range(total_streams, RECORDING_PAY_PER_MILLION_STREAMS)
+    if not rng and not rec:
         return ""
-    low_rate, high_rate = PAY_PER_MILLION_STREAMS
-    return ("<div style='background:#FFF8E1;border:1px solid #E0B400;border-radius:8px;padding:10px 14px;"
-            "margin:0 0 14px;color:#002244'>"
-            "<div style='font-size:13px'>Songwriter royalties that could be at stake on those streams</div>"
-            f"<div style='font-size:24px;font-weight:600'>About {dollar_range_text(rng)} a year</div>"
-            "<div style='font-size:12px;color:#5b6b7a;margin-top:4px'>A rough range, shared among all the "
-            "co-writers and publishers on each song, so your share may be smaller. Based on US payouts of "
-            f"${low_rate:,} to ${high_rate:,} per million streams, depending on the service "
-            f"(<a href='{PAY_RATE_SOURCE}' target='_blank' rel='noopener'>{PAY_RATE_LABEL}</a>).</div>"
-            f"<div style='font-size:13px;font-weight:600;margin-top:6px'>{MONEY_NOTE}</div></div>")
+    small = "font-size:12px;color:#5b6b7a;margin-top:4px"
+    out = ("<div style='background:#FFF8E1;border:1px solid #E0B400;border-radius:8px;padding:10px 14px;"
+           "margin:0 0 14px;color:#002244'>")
+    if rng:
+        low_rate, high_rate = PAY_PER_MILLION_STREAMS
+        out += ("<div style='font-size:13px'><b>Songwriter royalties only:</b> what could be at stake on the "
+                "streams not set up to pay you</div>"
+                f"<div style='font-size:24px;font-weight:600'>About {dollar_range_text(rng)} a year</div>"
+                f"<div style='{small}'>For the whole song, shared among all its co-writers and publishers, so "
+                f"your share may be smaller. Based on US payouts of ${low_rate:,} to ${high_rate:,} per million "
+                f"streams, depending on the service (<a href='{PAY_RATE_SOURCE}' target='_blank' "
+                f"rel='noopener'>{PAY_RATE_LABEL}</a>).</div>")
+    if rec:
+        low_rate, high_rate = RECORDING_PAY_PER_MILLION_STREAMS
+        out += ("<div style='font-size:13px;margin-top:10px'><b>Recording side (separate):</b> what your "
+                f"{total_streams:,} streams may earn the owner of the recording</div>"
+                f"<div style='font-size:20px;font-weight:600'>About {dollar_range_text(rec)} a year</div>"
+                f"<div style='{small}'>Paid through your distributor or label, before their cut. Registering "
+                "with the MLC, a PRO or the Copyright Office doesn't change it. Based on "
+                f"${low_rate:,} to ${high_rate:,} per million streams (<a href='{RECORDING_RATE_SOURCE}' "
+                f"target='_blank' rel='noopener'>{RECORDING_RATE_LABEL}</a>).</div>")
+    return out + f"<div style='font-size:13px;font-weight:600;margin-top:8px'>{MONEY_NOTE}</div></div>"
 
 
 def gauge_html(now_pct: int, after_pct: int, split: tuple[int, int] | None) -> str:
@@ -101,7 +115,7 @@ def gauge_html(now_pct: int, after_pct: int, split: tuple[int, int] | None) -> s
                  "<div style='flex:1 1 180px;background:#EEF8E6;border-radius:8px;padding:10px 14px'>"
                  "<div style='font-size:13px;color:#2E5E12'>Streams set up to pay you</div>"
                  f"<div style='font-size:28px;font-weight:600;color:#2E5E12'>{safe:,}</div></div></div>"
-                 + money_html(risk))
+                 + money_html(risk, safe + risk))
     gain = after_pct - now_pct
     return (tiles +
             "<div style='display:flex;justify-content:space-between;align-items:baseline;color:#002244'>"

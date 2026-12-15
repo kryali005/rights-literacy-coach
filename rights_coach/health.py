@@ -122,6 +122,11 @@ MLC_HISTORICAL_SOURCE = ("https://www.musicbusinessworldwide.com/the-mlc-has-pai
 PAY_PER_MILLION_STREAMS = (800, 3_743)
 PAY_RATE_SOURCE = "https://www.digitalmusicnews.com/2026/06/29/us-music-publisher-payouts-dsps-may-2026/"
 PAY_RATE_LABEL = "NMPA, from MLC data, June 2026"
+# Recording (master) side, paid to whoever owns the recording through the distributor or label, before their cut.
+# Spotify pays about $0.003 to $0.005 per stream (TuneCore, 2026). Not affected by the registrations this app checks.
+RECORDING_PAY_PER_MILLION_STREAMS = (3_000, 5_000)
+RECORDING_RATE_SOURCE = "https://tunecore.com/guides/how-much-does-spotify-pay"
+RECORDING_RATE_LABEL = "TuneCore, Spotify, 2026"
 MONEY_NOTE = ("Note: These royalty amounts are for guidance only and are not actuals. "
               "Verify them with each royalty registration source.")
 
@@ -200,12 +205,12 @@ def _rough(n: float) -> int:
     return int(round(n / step) * step)
 
 
-def dollar_range(streams: int) -> tuple[float, float] | None:
+def dollar_range(streams: int, rates: tuple[int, int] = PAY_PER_MILLION_STREAMS) -> tuple[float, float] | None:
     """Rough yearly songwriter royalties (low, high) for a number of US streams, rounded to two significant
     figures. Guidance only: a range across services, not what anyone is owed. None when there are no streams."""
     if streams <= 0:
         return None
-    low, high = (streams * rate / 1_000_000 for rate in PAY_PER_MILLION_STREAMS)
+    low, high = (streams * rate / 1_000_000 for rate in rates)
     return (_rough(low) if low >= 1 else low, _rough(high) if high >= 1 else high)
 
 
@@ -422,7 +427,8 @@ def from_checklist(text: str) -> tuple[list[dict], Profile, list[SongAnswers], s
 
 
 __all__ = ["Reach", "royalty_reach", "stream_split", "dollar_range", "dollar_range_text", "MONEY_NOTE",
-           "PAY_PER_MILLION_STREAMS", "PAY_RATE_SOURCE", "PAY_RATE_LABEL", "MLC_HISTORICAL_UNPAID",
+           "PAY_PER_MILLION_STREAMS", "PAY_RATE_SOURCE", "PAY_RATE_LABEL",
+           "RECORDING_PAY_PER_MILLION_STREAMS", "RECORDING_RATE_SOURCE", "RECORDING_RATE_LABEL", "MLC_HISTORICAL_UNPAID",
            "MLC_HISTORICAL_SOURCE", "action_gain", "STREAM_CHOICES", "MONEY_PLACES", "Profile", "SongAnswers", "SongHealth", "Action", "HealthReport", "build_health", "to_checklist",
            "from_checklist", "STATUS_LABEL", "STATUS_SYMBOL", "MLC_MARKET_SHARE_START", "YES", "NO", "UNSURE",
            "OK", "GAP", "CHECK", "NA", "OPTIONAL"]
