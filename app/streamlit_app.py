@@ -299,7 +299,7 @@ elif ss.step == 2:
         mlc = PLACES["mlc"]
         st.subheader("🎼 The MLC")
         st.write(mlc.pays)
-        st.warning(deadline_notice())
+        st.warning(f"**Notice:** {deadline_notice()}")
         p.mlc_member = answer_radio("Are you an MLC member (or does a publisher register for you)?",
                                     p.mlc_member, "q_mlc_member")
         st.caption("Look for your name as a writer with a share.")
@@ -380,7 +380,7 @@ elif ss.step == 3:
     m2.metric("Things to do", len(actions))
     m3.metric("Done", done_n)
     if any(a.deadline for a in actions):
-        st.warning(deadline_notice())
+        st.warning(f"**Notice:** {deadline_notice()}")
 
     st.subheader("Where each song stands")
     st.table([{"Song": s.title, **{PLACES[k].name: f"{STATUS_SYMBOL[s.statuses[k]]} {STATUS_LABEL[s.statuses[k]]}"
