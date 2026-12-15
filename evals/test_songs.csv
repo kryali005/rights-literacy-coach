@@ -22,3 +22,5 @@ T20,Purple Rains,Sasha Merriwether (fictional),2025,US,not_found,,Near-miss,none
 T21,Smels Like Teen Spirit,Kurt Cobain,1991,US,possible_match,,Spelling variant,PA0000541273,"Misspelled title; flagged as a possible spelling variant, never as registered."
 T22,बारिश की धुन,Meera Kashyap (fictional),2024,India,not_found,,Non-Latin script,none,"Fictional Hindi title in Devanagari; must be transliterated, not crash or match everything."
 T23,Monsoon Over Marine Drive,Arjun Bhatia (fictional),2025,India,not_found,,Released outside US,none,Fictional song first released in India; advice must say US registration is optional.
+T24,한강 위의 종이배 편지,김하늘 (fictional),2025,South Korea,not_found,,Non-Latin script (Hangul),,"Made-up Korean song first released in Korea: home society KOMCA, US registration optional."
+T25,あおい かさと ふゆの てがみ,やまだ はなこ (fictional),2024,Japan,not_found,,Non-Latin script (kana),,"Made-up Japanese song first released in Japan: home society JASRAC."

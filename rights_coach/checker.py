@@ -12,6 +12,7 @@ from datetime import date
 from rapidfuzz import fuzz
 
 from .config import MatchSettings
+from .names import VARIANT, compare_names, is_native_script, split_names
 from .normalize import core_title, is_arrangement, norm, surnames, variant_key
 from .records import Record, RecordStore
 
@@ -43,6 +44,11 @@ class Match:
     arrangement: bool
     score: float
     writer_confirmed: bool
+    authors: str = ""   # author names on the record, when the data has them
+
+    def names(self) -> list[str]:
+        """Claimant and author names on the record, one per entry."""
+        return [n for n in split_names(self.claimant) + split_names(self.authors) if n]
 
 
 @dataclass
@@ -81,17 +87,24 @@ def is_us_work(country: str | None) -> bool:
     return norm(country) in US_NAMES
 
 
-def _writer_hit(writers: list[str], record: Record) -> bool:
+def _writer_hit(writers: list[str], record: Record, native: list[str] | None = None) -> bool:
     haystack = norm(f"{record.title} {record.claimant} {record.authors}")
-    return any(w and len(w) > 2 and w in haystack.split() for w in writers)
+    if any(w and len(w) > 2 and w in haystack.split() for w in writers):
+        return True
+    # Writers typed in another script ("김민수", "अरिजीत सिंह") are compared name by name, so "Kim Min-su"
+    # or "Arijit Singh" on the record still counts (PRD R19). Latin-letter names keep the surname rule above.
+    if native:
+        record_names = split_names(record.claimant) + split_names(record.authors)
+        return any(compare_names(w, r) == VARIANT for w in native for r in record_names)
+    return False
 
 
 def score_record(title: str, writers: list[str], record: Record, s: MatchSettings,
-                 keep_all: bool = False) -> Match | None:
+                 keep_all: bool = False, native: list[str] | None = None) -> Match | None:
     t_score = fuzz.ratio(norm(title), core_title(record.title))
     if t_score < s.min_title_score and not keep_all:
         return None
-    hit = _writer_hit(writers, record)
+    hit = _writer_hit(writers, record, native)
     total = t_score * (1 - s.writer_weight) + (100 if hit else 60) * s.writer_weight
     return Match(
         registration_number=record.registration_number,
@@ -102,6 +115,7 @@ def score_record(title: str, writers: list[str], record: Record, s: MatchSetting
         arrangement=is_arrangement(record.title, record.claimant),
         score=round(total, 1),
         writer_confirmed=hit,
+        authors=record.authors,
     )
 
 
@@ -117,8 +131,9 @@ def _check_song(
 ) -> SongReport:
     s = settings or MatchSettings()
     names = surnames(writers)
+    native = [w for w in split_names(writers) if is_native_script(w)]
     candidates = store.candidates(title)
-    matches = [m for r in candidates if (m := score_record(title, names, r, s))]
+    matches = [m for r in candidates if (m := score_record(title, names, r, s, native=native))]
     matches.sort(key=lambda m: m.score, reverse=True)
 
     exact = [m for m in matches if core_title(m.title) == norm(title)]
@@ -131,7 +146,7 @@ def _check_song(
     key = variant_key(title)
     variants = [m for r in candidates
                 if r.kind == "song" and core_title(r.title) != norm(title) and variant_key(core_title(r.title)) == key
-                and (m := score_record(title, names, r, s, keep_all=True)) and not m.arrangement]
+                and (m := score_record(title, names, r, s, keep_all=True, native=native)) and not m.arrangement]
     variants.sort(key=lambda m: m.score, reverse=True)
     variant_numbers = {m.registration_number for m in variants}
     others = [m for m in matches if m not in songs + recordings and m.registration_number not in variant_numbers]

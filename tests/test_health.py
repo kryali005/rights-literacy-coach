@@ -26,7 +26,7 @@ def test_everything_set_up_means_no_actions():
     p = Profile(mlc_member="yes", pro_member="yes", sx_registered="yes", sx_unclaimed_found="no",
                 mlc_lookup_found="no")
     h = build_health([rep("Song", "registered")], [SongAnswers("yes", "yes")], p)
-    assert h.songs[0].statuses == {"mlc": OK, "pro": OK, "soundexchange": OK, "copyright": OK}
+    assert h.songs[0].statuses == {"mlc": OK, "pro": OK, "soundexchange": OK, "home": NA, "copyright": OK}
     assert h.actions == []
 
 
@@ -41,7 +41,8 @@ def test_mlc_actions_come_first_and_carry_the_deadline():
 
 def test_unsure_answers_become_find_out_steps():
     h = build_health([rep("Song", "possible_match")], [SongAnswers()], Profile())
-    assert h.songs[0].statuses == {"mlc": CHECK, "pro": CHECK, "soundexchange": CHECK, "copyright": CHECK}
+    assert h.songs[0].statuses == {"mlc": CHECK, "pro": CHECK, "soundexchange": CHECK, "home": NA,
+                                     "copyright": CHECK}
     assert {"mlc-check-member", "mlc-lookup", "mlc-artist-lookup", "sx-unclaimed-search",
             "sx-check-registration", "pro-check-member", "pro-lookup", "co-confirm"} == set(ids(h))
 
@@ -106,7 +107,7 @@ def test_report_escapes_artist_text_and_has_no_scripts():
 
 def test_links_are_official_https_pages():
     urls = list(LINKS.values()) + [p.search_url for p in PLACES.values()]
-    allowed = ("themlc.com", "bmi.com", "ascap.com", "soundexchange.com", "copyright.gov")
+    allowed = ("themlc.com", "bmi.com", "ascap.com", "soundexchange.com", "copyright.gov", "iprs.org", "thewla.org")
     assert all(u.startswith("https://") and any(d in u for d in allowed) for u in urls)
 
 

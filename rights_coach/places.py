@@ -68,7 +68,78 @@ PLACES = {
     ),
 }
 
-ORDER = ["mlc", "soundexchange", "pro", "copyright"]  # most money and nearest deadline first
+PLACES["home"] = Place(
+    key="home",
+    name="Home-country society",
+    pays="Collects songwriter royalties in the country where the song was first released.",
+    who="Songwriters and publishers who are members there (IPRS in India, KOMCA in Korea, JASRAC in Japan).",
+    search_url="https://www.iprs.org/",
+    search_label="Open your home society's site",
+    how_to_search="Check the song is listed with you as a writer.",
+)
+
+US_ORDER = ["mlc", "soundexchange", "pro", "copyright"]   # the four US places
+ORDER = ["mlc", "soundexchange", "pro", "home", "copyright"]  # most money and nearest deadline first
+
+
+# ---------- Two-country check (PRD R16): the home society for songs first released abroad ----------
+
+@dataclass(frozen=True)
+class HomeSociety:
+    key: str
+    name: str            # short name, e.g. IPRS
+    full_name: str
+    country: str
+    url: str             # the society's own search or member page
+    url_label: str
+    how_to_check: str
+    fit: str             # how the society and the US places fit together, in plain words
+
+
+_ONE_SOCIETY = ("Writers usually belong to one performing rights society for the whole world. If you are a "
+                "member of {name}, ask {name} before joining a US PRO: through its agreements with societies "
+                "abroad, {name} can collect performance royalties earned in the US for its members.")
+_MLC_ASK = ("US streaming and download royalties for songwriters are paid by the MLC. Ask {name} or your "
+            "publisher whether they register your songs with the MLC; if nobody does, register them yourself.")
+
+HOME_SOCIETIES = {
+    "iprs": HomeSociety(
+        "iprs", "IPRS", "The Indian Performing Right Society", "India",
+        "https://www.iprs.org/", "Open the IPRS site",
+        "Sign in to your IPRS member account and check the song is listed with you as a writer. Not a "
+        "member? The IPRS site explains how to join.",
+        _ONE_SOCIETY.format(name="IPRS") + " " + _MLC_ASK.format(name="IPRS")),
+    "komca": HomeSociety(
+        "komca", "KOMCA", "Korea Music Copyright Association", "South Korea",
+        "https://www.komca.or.kr/foreign2/eng2/K0101.jsp", "Open KOMCA's English pages",
+        "Sign in to KOMCA, or ask KOMCA, to check the song is registered with you as a writer.",
+        _ONE_SOCIETY.format(name="KOMCA") + " " + _MLC_ASK.format(name="KOMCA")),
+    "jasrac": HomeSociety(
+        "jasrac", "JASRAC", "Japanese Society for Rights of Authors, Composers and Publishers", "Japan",
+        "https://www2.jasrac.or.jp/eJwid/", "Open J-WID, JASRAC's works search",
+        "Search the song title in J-WID and check your name is listed as a writer.",
+        _ONE_SOCIETY.format(name="JASRAC") + " " + _MLC_ASK.format(name="JASRAC")),
+}
+
+_COUNTRY_SOCIETY = {
+    "india": "iprs", "bharat": "iprs", "in": "iprs", "ind": "iprs",
+    "south korea": "komca", "korea": "komca", "republic of korea": "komca", "korea republic of": "komca",
+    "kr": "komca", "kor": "komca", "rok": "komca",
+    "japan": "jasrac", "nippon": "jasrac", "nihon": "jasrac", "jp": "jasrac", "jpn": "jasrac",
+}
+
+
+def home_society(country: str | None) -> HomeSociety | None:
+    """The home society for a country of first release, for the countries the app supports so far."""
+    import re
+    key = re.sub(r"[^a-z ]+", " ", (country or "").lower())
+    key = " ".join(key.split())
+    return HOME_SOCIETIES.get(_COUNTRY_SOCIETY.get(key, ""))
+
+
+def places_shown(statuses: list[dict[str, str]]) -> list[str]:
+    """The places to show as columns: the four US places, plus the home society if any song has one."""
+    return [k for k in ORDER if k != "home" or any(s.get("home", "na") != "na" for s in statuses)]
 
 LINKS = {
     "mlc_join": "https://www.themlc.com/get-started",
@@ -81,6 +152,8 @@ LINKS = {
     "sx_direct": "https://sxdirect.soundexchange.com",
     "co_register": "https://copyright.gov/registration/performing-arts/",
     "co_live": "https://publicrecords.copyright.gov/",
+    "co_supplementary": "https://copyright.gov/eco/help-supplementary.html",
+    "wla": "https://thewla.org/",
 }
 
 

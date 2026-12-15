@@ -9,10 +9,10 @@ from __future__ import annotations
 from datetime import date
 from html import escape
 
-from .brand import APP_NAME
+from .brand import APP_NAME, NOT_AFFILIATED
 from .brand import REACH_NOTE
 from .health import MLC_WAITING_SHARE, STATUS_LABEL, STATUS_SYMBOL, HealthReport, royalty_reach, stream_split
-from .places import MLC_DEADLINE_SOURCE, ORDER, PLACES, deadline_notice
+from .places import MLC_DEADLINE_SOURCE, PLACES, US_ORDER, copyright_search_url, deadline_notice, places_shown
 
 _CSS = """
 body{font-family:Georgia,'Times New Roman',serif;color:#1a1a1a;max-width:52rem;margin:2rem auto;padding:0 1rem;line-height:1.45}
@@ -28,8 +28,9 @@ ol.plan>li{margin:.0 0 .9rem} .box{font-family:Arial,sans-serif;margin-right:.3r
 
 
 def _page(title: str, body: str) -> str:
+    footer = f"<p class='muted'>{escape(NOT_AFFILIATED.replace('JiyaCues', APP_NAME), quote=False)}</p>"
     return (f"<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'><title>{escape(title)}</title>"
-            f"<style>{_CSS}</style></head><body>{body}</body></html>")
+            f"<style>{_CSS}</style></head><body>{body}{footer}</body></html>")
 
 
 def render_report(health: HealthReport, done: set[str] | None = None, artist: str = "",
@@ -60,12 +61,13 @@ def render_report(health: HealthReport, done: set[str] | None = None, artist: st
         parts.append(f"<div class='notice'><b>Deadline:</b> {escape(deadline_notice(today))} "
                      f"<span class='link'>Source: {escape(MLC_DEADLINE_SOURCE)}</span></div>")
 
+    shown = places_shown([s.statuses for s in health.songs])
     parts.append("<h2>Where each song stands</h2><table><thead><tr><th>Song</th>")
-    parts += [f"<th>{escape(PLACES[k].name)}</th>" for k in ORDER]
+    parts += [f"<th>{escape(PLACES[k].name)}</th>" for k in shown]
     parts.append("</tr></thead><tbody>")
     for s in health.songs:
         parts.append(f"<tr><td>{escape(s.title)}</td>")
-        for k in ORDER:
+        for k in shown:
             v = s.statuses.get(k, "na")
             parts.append(f"<td class='s'>{STATUS_SYMBOL[v]} {escape(STATUS_LABEL[v])}</td>")
         parts.append("</tr>")
@@ -89,7 +91,7 @@ def render_report(health: HealthReport, done: set[str] | None = None, artist: st
         parts.append("</ol>")
 
     parts.append("<h2>What each place does</h2><ul>")
-    parts += [f"<li><b>{escape(PLACES[k].name)}:</b> {escape(PLACES[k].pays)}</li>" for k in ORDER]
+    parts += [f"<li><b>{escape(PLACES[k].name)}:</b> {escape(PLACES[k].pays)}</li>" for k in shown]
     parts.append(f"</ul><p class='muted'>{APP_NAME} never collects money or charges a fee. You claim directly "
                  "with each organization. Questions: rightscheck.pilot@gmail.com</p>")
     return _page("Royalty Health Report", "".join(parts))
@@ -103,7 +105,7 @@ def render_handout(today: date | None = None) -> str:
              "if you're registered there. Bring your song titles, co-writers and release years.</p>",
              f"<div class='notice'><b>Deadline:</b> {escape(deadline_notice(today))}</div>",
              "<table><thead><tr><th>Place</th><th>What it does</th><th>Who registers</th><th>Free search</th></tr></thead><tbody>"]
-    for k in ORDER:
+    for k in US_ORDER:
         p = PLACES[k]
         parts.append(f"<tr><td><b>{escape(p.name)}</b></td><td>{escape(p.pays)}</td><td>{escape(p.who)}</td>"
                      f"<td class='link'>{escape(p.search_url)}</td></tr>")
@@ -115,3 +117,58 @@ def render_handout(today: date | None = None) -> str:
                  "<li>Do the first action on your plan before you leave.</li></ol>"
                  "<p class='muted'>Free and private: songs aren't stored. Guidance only, not legal advice.</p>")
     return _page(f"{APP_NAME} workshop handout", "".join(parts))
+
+
+# ---------- Copyright Office proof card (PRD R36) ----------
+
+PROOF_LABEL = ("A copy of public records from the US Copyright Office. It is not proof of ownership and not "
+               "legal advice. Check the live record before you rely on it.")
+KIND_LABEL = {"song": "Song (musical work)", "recording": "Sound recording", "renewal": "Renewal",
+              "other": "Other"}
+BASIS_LABEL = {"writer_confirmed": "A writer's name you entered appears on the record.",
+               "co_publishers": "Several filings for this title in the same years, usually by the song's publishers.",
+               "title_only": "Matched by title only. Please confirm this record is yours.",
+               "spelling_variant": "The title is spelled differently. Please confirm this record is yours."}
+
+
+def proof_cards(reports) -> list:
+    """The songs that have at least one Copyright Office record to show."""
+    return [r for r in reports if r.song_matches or r.recording_matches or r.variant_matches]
+
+
+def render_proof_cards(reports, today: date | None = None) -> str:
+    """One printable card per matched song: registration number, date, claimants and authors, with the
+    live-records link. For an artist correcting or disputing a record. Every value is escaped."""
+    today = today or date.today()
+    songs = proof_cards(reports)
+    through = next((r.data_through for r in reports if r.data_through), "")
+    parts = ["<h1>Copyright Office proof cards</h1>",
+             f"<p class='muted'>Prepared {today:%B %d, %Y} with {APP_NAME}"
+             + (f" from records through {escape(through)}" if through else "") + ".</p>",
+             f"<div class='notice'><b>Please note:</b> {escape(PROOF_LABEL)}</div>"]
+    if not songs:
+        parts.append("<p>No Copyright Office records were found for these songs.</p>")
+    for r in songs:
+        parts.append("<div class='card'>"
+                     f"<h2>{escape(r.title)}</h2><p class='muted'>Writers you entered: "
+                     f"{escape(r.writers) or 'none'}" + (f" · first released {r.year}" if r.year else "") + "</p>")
+        if r.match_basis in BASIS_LABEL:
+            parts.append(f"<p>{escape(BASIS_LABEL[r.match_basis])}</p>")
+        rows = ([(m, "") for m in r.song_matches[:3]] + [(m, "") for m in r.recording_matches[:2]]
+                + [(m, " (title spelled differently)") for m in r.variant_matches[:2]])
+        parts.append("<table><thead><tr><th>Registration number</th><th>Date</th><th>Type</th>"
+                     "<th>Title on the record</th><th>Claimants</th><th>Authors</th></tr></thead><tbody>")
+        for m, note in rows:
+            parts.append(f"<tr><td>{escape(m.registration_number)}</td><td>{escape(m.registration_date)}</td>"
+                         f"<td>{escape(KIND_LABEL.get(m.kind, m.kind))}{escape(note)}</td><td>{escape(m.title)}</td>"
+                         f"<td>{escape(m.claimant) or '–'}</td>"
+                         f"<td>{escape(m.authors) or 'Not in our copy: see the live record'}</td></tr>")
+        parts.append("</tbody></table>")
+        links = " · ".join(escape(copyright_search_url(m.registration_number)) for m, _ in rows[:3])
+        parts.append(f"<p class='link'>Live records: {links}</p></div>")
+    parts.append("<p class='muted'>To correct a Copyright Office record, file a supplementary registration: "
+                 "https://copyright.gov/eco/help-supplementary.html. For a dispute, Washington Lawyers for the "
+                 "Arts (https://thewla.org/) helps artists. Guidance only, not legal advice.</p>")
+    page = _page("Copyright Office proof cards", "".join(parts))
+    return page.replace("</style>", ".card{border:1px solid #999;padding:.2rem 1rem 1rem;margin:1rem 0;"
+                                    "break-inside:avoid}</style>", 1)

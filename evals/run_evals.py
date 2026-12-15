@@ -53,6 +53,28 @@ def run_lookup(store, settings, overrides=None, today=date(2026, 12, 9), full=Fa
     return rows, by_cat
 
 
+def run_names():
+    """Native-script name matching (PRD R19): accuracy per script on evals/name_cases.py."""
+    sys.path.insert(0, str(ROOT / "evals"))
+    from name_cases import CASES
+    from rights_coach.names import SAME, VARIANT, compare_names
+    out = {}
+    for script, cases in CASES.items():
+        misses = [(a, b, exp) for a, b, exp in cases if (compare_names(a, b) in (SAME, VARIANT)) != exp]
+        out[script] = (len(cases) - len(misses), len(cases), misses)
+    return out
+
+
+def run_home_societies():
+    """Two-country check (PRD R16): each gold song first released in India, Korea or Japan gets its society."""
+    from rights_coach.places import home_society
+    expected = {"india": "IPRS", "south korea": "KOMCA", "japan": "JASRAC"}
+    rows = [g for g in csv.DictReader(open(GOLD, encoding="utf-8")) if g["country"].lower() in expected]
+    ok = sum((home_society(g["country"]) or type("x", (), {"name": ""})).name == expected[g["country"].lower()]
+             for g in rows)
+    return ok, len(rows)
+
+
 def judge(reports, coached, model):
     import anthropic
     client = anthropic.Anthropic()
@@ -84,6 +106,15 @@ def main() -> None:
     if misses:
         lines += ["", "## Misses", ""] + [f"- {g['test_id']} {g['title']}: expected {g['expected_status']}, got {r.status} ({r.reason})" for g, r in misses]
 
+    names = run_names()
+    lines += ["", "## Native-script name matching (R19)", "", "| Script | Correct |", "| --- | --- |"]
+    lines += [f"| {script} | {k}/{n} |" for script, (k, n, _) in names.items()]
+    lines += [f"- Miss ({script}): {a} / {b}, expected {'match' if exp else 'no match'}"
+              for script, (_, _, m) in names.items() for a, b, exp in m]
+    names_ok = all(k / n >= a.min_accuracy for k, n, _ in names.values())
+    home_ok, home_n = run_home_societies()
+    lines += ["", f"Two-country check (R16): {home_ok}/{home_n} gold songs released abroad got their home society."]
+
     reports = [r for _, r, _ in rows]
     coached = explain(reports, settings)
     problems = check_guardrails(coached, allowed_sources())
@@ -101,7 +132,7 @@ def main() -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
-    if acc < a.min_accuracy or problems:
+    if acc < a.min_accuracy or problems or not names_ok or home_ok < home_n:
         sys.exit(1)
 
 

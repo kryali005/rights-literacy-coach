@@ -26,3 +26,53 @@ def test_five_step_flow_with_sample_songs():
     assert at.checkbox(key="done_mlc-join").value is True
     _button(at, "Next: report").click().run()
     assert not at.exception and at.session_state.step == 4
+
+
+def test_next_release_features_in_the_app():
+    """Home society, records that don't agree, money ranking and the plan order, with the sample songs."""
+    at = AppTest.from_file("../app/streamlit_app.py", default_timeout=60).run()
+    _button(at, "Try it with sample songs").click().run()
+    at.checkbox(key="consent_box").check().run()
+    _button(at, "Next: copyright").click().run()
+    _button(at, "Next: royalty").click().run()
+    assert not at.exception
+    at.radio(key="q_home_1").set_value("no").run()          # Monsoon Over Marine Drive, first released in India
+    assert any("IPRS" in m.value for m in at.markdown)
+    at.text_area(key="cc_sv_0").input("Sam Riviera 50\nJo Park 60").run()   # Lakeside Lights: Sam Rivera; Jo Park
+    assert any("Riviera" in w.value for w in at.warning) and any("110%" in w.value for w in at.warning)
+    at.radio(key="q_mlc_member").set_value("no").run()
+    _button(at, "Next: your plan").click().run()
+    assert not at.exception
+    keys = [c.key for c in at.checkbox]
+    assert "done_home-iprs-register" in keys and "done_records-songview" in keys
+    at.selectbox[0].set_value(100_000).run()
+    at.radio(key="plan_order").set_value("Most money at stake first").run()
+    assert not at.exception
+    _button(at, "Next: report").click().run()
+    assert not at.exception
+
+
+def test_footer_on_every_step_and_the_terms_page():
+    from rights_coach.brand import FOOTER, terms_sections
+    at = AppTest.from_file("../app/streamlit_app.py", default_timeout=60).run()
+    assert any(FOOTER in c.value for c in at.caption)
+    _button(at, "Try it with sample songs").click().run()
+    at.checkbox(key="consent_box").check().run()
+    _button(at, "Next: copyright").click().run()
+    assert any(FOOTER in c.value for c in at.caption)          # still there on step 2
+    at.button(key="terms_open").click().run()
+    assert not at.exception
+    text = " ".join(m.value for m in at.markdown)
+    for heading, _ in terms_sections():
+        assert f"**{heading}.**" in text
+    assert "isn't affiliated with or endorsed by the MLC" in text and "18 and over" in text
+    assert any(FOOTER in c.value for c in at.caption)
+    at.button(key="terms_close").click().run()
+    assert at.session_state.step == 1 and not at.exception      # back where they were
+
+
+def test_reports_say_not_affiliated():
+    from rights_coach.health import HealthReport
+    from rights_coach.report import render_handout, render_report
+    for html in (render_report(HealthReport([], [])), render_handout()):
+        assert "isn't affiliated with or endorsed by" in html

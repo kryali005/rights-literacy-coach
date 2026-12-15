@@ -13,7 +13,8 @@ from datetime import date
 
 from .brand import APP_NAME
 from .checker import NOT_FOUND, POSSIBLE, PUBLIC_DOMAIN, REGISTERED, RENEWAL, SongReport
-from .places import LINKS, MLC_MARKET_SHARE_START, ORDER, PLACES
+from .crosscheck import DISAGREE_NOTE, FIX, CrossCheck
+from .places import HOME_SOCIETIES, LINKS, MLC_MARKET_SHARE_START, ORDER, PLACES, home_society
 
 YES, NO, UNSURE = "yes", "no", "unsure"
 ANSWERS = (YES, NO, UNSURE)
@@ -59,6 +60,14 @@ class Profile:
 class SongAnswers:
     mlc: str = UNSURE   # song listed in the MLC Public Work Search with your share
     pro: str = UNSURE   # song listed in Songview with you as a writer
+    home: str = UNSURE  # song listed with its home-country society (IPRS, KOMCA or JASRAC), when it has one
+    # Optional, for "records that don't agree": what the artist copied from Songview and the MLC.
+    songview_writers: str = ""
+    songview_iswc: str = ""
+    mlc_writers: str = ""
+    mlc_iswc: str = ""
+
+    TEXT_FIELDS = ("songview_writers", "songview_iswc", "mlc_writers", "mlc_iswc")
 
 
 @dataclass
@@ -78,6 +87,7 @@ class Action:
     link_label: str
     songs: list[str] = field(default_factory=list)
     deadline: bool = False
+    reach: bool = True   # counts toward Royalty Reach (fixing a record that doesn't agree doesn't open a new pipe)
 
 
 @dataclass
@@ -101,7 +111,7 @@ class HealthReport:
 # ---------- Royalty Reach: a proxy for how much of an artist's royalties can reach them ----------
 # Royalty Reach itself has no dollar amounts. A "money pipe" is one song at one place that pays it (the MLC, a PRO, SoundExchange).
 # The Copyright Office protects ownership but pays nothing, so it isn't counted.
-MONEY_PLACES = ("mlc", "pro", "soundexchange")
+MONEY_PLACES = ("mlc", "pro", "soundexchange", "home")
 
 # Public context, shown with its source: share of the royalty pools the MLC has processed that it still
 # holds as unmatched (7.8%) or unclaimed (6.2%), per its 2025 annual royalty recap.
@@ -178,7 +188,8 @@ def _pipes(health: "HealthReport", done: set[str], places: tuple[str, ...]) -> t
             if status == OK:
                 connected += 1
                 continue
-            acts = [a for a in health.actions if a.place == place and (not a.songs or s.title in a.songs)]
+            acts = [a for a in health.actions
+                    if a.reach and a.place == place and (not a.songs or s.title in a.songs)]
             if acts:
                 fixed += sum(a.id in done for a in acts) / len(acts)
     return total, connected, fixed
@@ -229,6 +240,39 @@ def action_gain(health: "HealthReport", done: set[str], action_id: str) -> int:
     return with_it - without
 
 
+@dataclass
+class MoneyGap:
+    action: Action
+    streams: int                              # rough yearly US streams this action would set up to pay
+    dollars: tuple[float, float] | None       # rough yearly songwriter royalties on those streams, or None
+
+
+def money_at_stake(health: "HealthReport", done: set[str] | None, yearly_streams: int) -> list[MoneyGap]:
+    """Open actions ranked by the songwriter royalties they could set up to pay (PRD R39). Step 4 only.
+
+    Uses the same model as stream_split: every songwriter pipe (one song at the MLC or a PRO) carries an
+    equal share of the artist's yearly streams, and an action earns its share of each open pipe it covers.
+    So the ranked amounts add up to the "not set up to pay you" total. Actions at places that aren't paid per
+    US stream (SoundExchange, home society, Copyright Office) follow, with no dollar figure."""
+    done = done or set()
+    total, _, _ = _pipes(health, set(), SONGWRITER_PLACES)
+    ranked: list[MoneyGap] = []
+    for a in health.actions:
+        if a.id in done or not a.reach:
+            continue
+        share = 0.0
+        if a.place in SONGWRITER_PLACES and total and yearly_streams > 0:
+            for s in health.songs:
+                if s.statuses.get(a.place) not in (GAP, CHECK) or (a.songs and s.title not in a.songs):
+                    continue
+                acts = [b for b in health.actions
+                        if b.reach and b.place == a.place and (not b.songs or s.title in b.songs)]
+                share += 1 / len(acts)
+        streams = _rough(yearly_streams * share / total) if share else 0
+        ranked.append(MoneyGap(a, streams, dollar_range(streams) if streams else None))
+    return sorted(ranked, key=lambda g: (-g.streams, health.actions.index(g.action)))
+
+
 def _copyright_status(rep: SongReport) -> tuple[str, str]:
     if rep.status in (REGISTERED, RENEWAL):
         return OK, rep.reason
@@ -264,6 +308,12 @@ def song_health(rep: SongReport, ans: SongAnswers, profile: Profile) -> SongHeal
     else:
         statuses["soundexchange"] = NA
         notes["soundexchange"] = "Only performers and recording owners register here."
+    society = home_society(rep.country)
+    if society and profile.writes and not old:
+        statuses["home"] = {YES: OK, NO: GAP}.get(ans.home, CHECK)
+        notes["home"] = society.name
+    else:
+        statuses["home"] = NA
     statuses["copyright"], notes["copyright"] = _copyright_status(rep)
     return SongHealth(title=rep.title, statuses=statuses, notes=notes)
 
@@ -340,10 +390,13 @@ def build_actions(reports: list[SongReport], answers: list[SongAnswers], profile
     # 3. A PRO: performance royalties.
     if writer_songs:
         if profile.pro_member == NO:
-            acts.append(Action("pro-join", "pro", "Join a PRO (free for songwriters)", [
-                "Choose one PRO. BMI and ASCAP are both free for songwriters.",
-                "You get a writer ID (IPI number): add it to your MLC and SoundExchange profiles too.",
-            ], LINKS["pro_join_bmi"], "Join BMI (or choose ASCAP)"))
+            steps = ["Choose one PRO. BMI and ASCAP are both free for songwriters.",
+                     "You get a writer ID (IPI number): add it to your MLC and SoundExchange profiles too."]
+            if any(h.statuses.get("home", NA) != NA for h in health):
+                steps.append("Already a member of IPRS, KOMCA or JASRAC? Ask them before joining a US PRO: writers "
+                             "usually belong to one performing rights society.")
+            acts.append(Action("pro-join", "pro", "Join a PRO (free for songwriters)", steps,
+                               LINKS["pro_join_bmi"], "Join BMI (or choose ASCAP)"))
         elif profile.pro_member == UNSURE:
             acts.append(Action("pro-check-member", "pro", "Find out whether you already belong to a PRO", [
                 "Search your own name as a writer in Songview. If you're listed, you're a member: sign in to "
@@ -360,7 +413,22 @@ def build_actions(reports: list[SongReport], answers: list[SongAnswers], profile
             acts.append(Action("pro-lookup", "pro", "Look these songs up in Songview", [p.how_to_search],
                                p.search_url, p.search_label, songs=unsure))
 
-    # 4. Copyright Office: protection, not payment.
+    # 4. Home-country societies (two-country check): after the US places that pay, before the Copyright Office.
+    for key, society in HOME_SOCIETIES.items():
+        songs = [(r, a, h) for r, a, h in zip(reports, answers, health)
+                 if h.statuses.get("home", NA) != NA and h.notes.get("home") == society.name]
+        missing = [r.title for r, a, h in songs if a.home == NO]
+        unsure = [r.title for r, a, h in songs if a.home == UNSURE]
+        if missing:
+            acts.append(Action(f"home-{key}-register", "home", f"Register these songs with {society.name}", [
+                f"Sign in to {society.name} and register each song with every writer and their share. Not a "
+                f"member yet? Join {society.name} first.", society.fit,
+            ], society.url, society.url_label, songs=missing))
+        if unsure:
+            acts.append(Action(f"home-{key}-check", "home", f"Check these songs with {society.name}",
+                               [society.how_to_check, society.fit], society.url, society.url_label, songs=unsure))
+
+    # 5. Copyright Office: protection, not payment.
     co_missing = [h.title for h in health if h.statuses["copyright"] == GAP]
     if co_missing:
         acts.append(Action("co-register", "copyright", "Consider registering these songs with the Copyright Office", [
@@ -377,11 +445,34 @@ def build_actions(reports: list[SongReport], answers: list[SongAnswers], profile
     return acts
 
 
-def build_health(reports: list[SongReport], answers: list[SongAnswers], profile: Profile) -> HealthReport:
+def record_actions(checks: list[CrossCheck]) -> list[Action]:
+    """One action per place where records don't agree (PRD R33). They don't count toward Royalty Reach."""
+    acts = []
+    titles = {"songview": ("pro", "Fix the PRO records that don't agree"),
+              "mlc": ("mlc", "Fix the MLC records that don't agree"),
+              "copyright": ("copyright", "Check the Copyright Office records that don't agree")}
+    for source, (place, title) in titles.items():
+        found = [(c.title, f) for c in checks for f in c.by_place(source)]
+        if not found:
+            continue
+        songs = list(dict.fromkeys(t for t, _ in found))
+        steps = [f"{t}: {f.message}" for t, f in found][:8]
+        steps += [FIX[source][0], DISAGREE_NOTE + " " + LINKS["wla"]]
+        acts.append(Action(f"records-{source}", place, title, steps, FIX[source][1], FIX[source][2],
+                           songs=songs, deadline=place == "mlc", reach=False))
+    return acts
+
+
+def build_health(reports: list[SongReport], answers: list[SongAnswers], profile: Profile,
+                 checks: list[CrossCheck] | None = None) -> HealthReport:
     health = [song_health(r, a, profile) for r, a in zip(reports, answers)]
     data_through = next((r.data_through for r in reports if r.data_through), "")
-    return HealthReport(songs=health, actions=build_actions(reports, answers, profile, health),
-                        data_through=data_through)
+    actions = build_actions(reports, answers, profile, health)
+    extra = record_actions(checks or [])
+    if extra:   # put each next to the other actions for its place, keeping the plan's order
+        order = {k: i for i, k in enumerate(["mlc", "soundexchange", "pro", "home", "copyright"])}
+        actions = sorted(actions + extra, key=lambda a: order[a.place])
+    return HealthReport(songs=health, actions=actions, data_through=data_through)
 
 
 # --- The checklist file the artist keeps (nothing is stored on our side) ---
@@ -419,14 +510,17 @@ def from_checklist(text: str) -> tuple[list[dict], Profile, list[SongAnswers], s
     answers = []
     for i in range(len(songs)):
         a = raw_answers[i] if i < len(raw_answers) and isinstance(raw_answers[i], dict) else {}
-        answers.append(SongAnswers(mlc=a.get("mlc") if a.get("mlc") in ANSWERS else UNSURE,
-                                   pro=a.get("pro") if a.get("pro") in ANSWERS else UNSURE))
+        answers.append(SongAnswers(
+            mlc=a.get("mlc") if a.get("mlc") in ANSWERS else UNSURE,
+            pro=a.get("pro") if a.get("pro") in ANSWERS else UNSURE,
+            home=a.get("home") if a.get("home") in ANSWERS else UNSURE,
+            **{k: str(a.get(k) or "")[:600] for k in SongAnswers.TEXT_FIELDS}))
     profile = Profile.from_dict(data.get("profile") or {})
     done = {str(x)[:40] for x in (data.get("done") or []) if isinstance(x, str)}
     return songs, profile, answers, done
 
 
-__all__ = ["Reach", "royalty_reach", "stream_split", "dollar_range", "dollar_range_text", "MONEY_NOTE",
+__all__ = ["MoneyGap", "money_at_stake", "record_actions", "Reach", "royalty_reach", "stream_split", "dollar_range", "dollar_range_text", "MONEY_NOTE",
            "PAY_PER_MILLION_STREAMS", "PAY_RATE_SOURCE", "PAY_RATE_LABEL",
            "RECORDING_PAY_PER_MILLION_STREAMS", "RECORDING_RATE_SOURCE", "RECORDING_RATE_LABEL", "MLC_HISTORICAL_UNPAID",
            "MLC_HISTORICAL_SOURCE", "action_gain", "STREAM_CHOICES", "MONEY_PLACES", "Profile", "SongAnswers", "SongHealth", "Action", "HealthReport", "build_health", "to_checklist",

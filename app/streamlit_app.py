@@ -27,17 +27,19 @@ try:  # hosted secrets -> environment, before the service layer reads them
 except Exception:
     pass
 
-from rights_coach.brand import (APP_NAME, DISCLAIMER, HOWTO_STEPS, HOWTO_TIPS, HOWTO_WHAT,  # noqa: E402
-                                HOWTO_WHY, MADE_BY, PLACE_CARDS, REACH_NOTE, TAGLINE)
+from rights_coach.brand import (APP_NAME, DISCLAIMER, FOOTER, HOWTO_STEPS, HOWTO_TIPS, HOWTO_WHAT,  # noqa: E402
+                                HOWTO_WHY, MADE_BY, PLACE_CARDS, REACH_NOTE, TAGLINE, terms_sections)
 from rights_coach.coach import explain  # noqa: E402
 from rights_coach.health import (  # noqa: E402
     MAX_SONGS, MLC_WAITING_SHARE, MLC_WAITING_SOURCE, NO, STATUS_LABEL, STATUS_SYMBOL, UNSURE, YES, Profile, SongAnswers, build_health,
     MLC_HISTORICAL_SOURCE, MLC_HISTORICAL_UNPAID, MONEY_NOTE, PAY_PER_MILLION_STREAMS, PAY_RATE_LABEL,
     PAY_RATE_SOURCE, RECORDING_PAY_PER_MILLION_STREAMS, RECORDING_RATE_LABEL, RECORDING_RATE_SOURCE, STREAM_CHOICES, action_gain, dollar_range, dollar_range_text, from_checklist, royalty_reach, stream_split, to_checklist,
+    money_at_stake,
 )
-from rights_coach.places import (LINKS, ORDER, PLACES, copyright_search_url, deadline_notice,  # noqa: E402
-                                 first_writer, mlc_search_url, songview_search_url)
-from rights_coach.report import render_handout, render_report  # noqa: E402
+from rights_coach.crosscheck import DISAGREE_NOTE, cross_check  # noqa: E402
+from rights_coach.places import (LINKS, PLACES, copyright_search_url, deadline_notice,  # noqa: E402
+                                 first_writer, home_society, mlc_search_url, places_shown, songview_search_url)
+from rights_coach.report import proof_cards, render_handout, render_proof_cards, render_report  # noqa: E402
 from rights_coach.service import check_many, data_through, get_settings, using_sample_data  # noqa: E402
 
 STEPS = ["Your songs", "Copyright check", "Royalty checks", "Your plan", "Report and save"]
@@ -103,6 +105,33 @@ def money_html(risk_streams: int, total_streams: int) -> str:
     return out + f"<div style='font-size:13px;font-weight:600;margin-top:8px'>{MONEY_NOTE}</div></div>"
 
 
+def money_rank_html(gaps) -> str:
+    """Gaps ranked by money at stake (Step 4 only), with the guidance note and the rate source.
+    Action titles and song titles are escaped: song titles are typed by the visitor."""
+    from html import escape
+    priced = [g for g in gaps if g.dollars]
+    if not priced:
+        return ""
+    rows = "".join(
+        f"<tr><td style='padding:4px 8px'>{i}</td><td style='padding:4px 8px'>{escape(g.action.title)}"
+        + (f"<div style='font-size:12px;color:#5b6b7a'>{escape(', '.join(g.action.songs))}</div>" if g.action.songs else "")
+        + f"</td><td style='padding:4px 8px;text-align:right'>{g.streams:,}</td>"
+        f"<td style='padding:4px 8px;text-align:right'>About {dollar_range_text(g.dollars)}</td></tr>"
+        for i, g in enumerate(priced, 1))
+    return ("<div style='margin:0 0 14px;color:#002244'><div style='font-weight:600;margin-bottom:4px'>"
+            "Gaps ranked by money at stake</div><table style='border-collapse:collapse;width:100%;font-size:14px'>"
+            "<tr style='background:#EEF1F2'><th style='padding:4px 8px;text-align:left'>#</th>"
+            "<th style='padding:4px 8px;text-align:left'>What to do</th>"
+            "<th style='padding:4px 8px;text-align:right'>Streams it sets up</th>"
+            "<th style='padding:4px 8px;text-align:right'>Rough songwriter royalties a year</th></tr>"
+            f"{rows}</table><div style='font-size:12px;color:#5b6b7a;margin-top:4px'>Songwriter side only, for the "
+            "whole song and shared among its co-writers and publishers. Streams are split evenly across your "
+            f"songs. Rates: <a href='{PAY_RATE_SOURCE}' target='_blank' rel='noopener'>{PAY_RATE_LABEL}</a>. "
+            "Actions at SoundExchange, home societies and the Copyright Office aren't paid per US stream, so "
+            f"they aren't priced.</div><div style='font-size:13px;font-weight:600;margin-top:6px'>{MONEY_NOTE}"
+            "</div></div>")
+
+
 def gauge_html(now_pct: int, after_pct: int, split: tuple[int, int] | None) -> str:
     """The royalty gauge. Only numbers we computed go into this HTML, never anything a visitor typed."""
     tiles = ""
@@ -163,6 +192,18 @@ def sync_answers() -> None:
     del ss.answers[len(ss.songs):]
 
 
+def current_checks(reports):
+    """Records that don't agree, for each song (rules only). Uses what the artist copied in Step 3 and the
+    names on the Copyright Office record we found."""
+    checks = []
+    for r, s, a in zip(reports, ss.songs, ss.answers):
+        record = (r.song_matches or r.variant_matches or [None])[0]
+        c = cross_check(s["title"], s.get("writers", ""), a.songview_writers, a.mlc_writers, a.songview_iswc,
+                        a.mlc_iswc, record.names() if record else [])
+        checks.append(c)
+    return checks
+
+
 def current_reports():
     key = json.dumps(ss.songs, sort_keys=True, default=str)
     if ss.reports is None or ss.reports_for != key:
@@ -184,15 +225,32 @@ with st.sidebar:
                     f"  \n<span style='font-size:.85rem'>{text}</span>", unsafe_allow_html=True)
     st.divider()
     st.markdown("**Tips**\n\n" + "\n".join(f"- {t}" for t in HOWTO_TIPS))
+    st.divider()
+    if st.button("About and Terms", key="terms_open"):
+        ss.show_terms = True
 with st.spinner("Loading records (the first visit takes a minute)..."):
     demo = using_sample_data()
 if demo:
     st.info("Demo mode: searching a small sample of records.")
-st.progress((ss.step + 1) / len(STEPS),
-            text=f"{STEP_ICONS[ss.step]} Step {ss.step + 1} of {len(STEPS)}: {STEPS[ss.step]}")
+
+# ---------- About and Terms page ----------
+if ss.get("show_terms"):
+    st.header("About and Terms")
+    for heading, text in terms_sections(data_through() if not demo else ""):
+        st.markdown(f"**{heading}.** {text}")
+    st.caption("Last updated December 15, 2026.")
+    if st.button("← Back to my check", key="terms_close"):
+        ss.show_terms = False
+        st.rerun()
+
+else:
+    st.progress((ss.step + 1) / len(STEPS),
+                text=f"{STEP_ICONS[ss.step]} Step {ss.step + 1} of {len(STEPS)}: {STEPS[ss.step]}")
 
 # ---------- Step 1: Your songs ----------
-if ss.step == 0:
+if ss.get("show_terms"):
+    pass
+elif ss.step == 0:
     st.markdown("Music money is collected in **four places**. Each pays only if you're registered. "
                 "See where your songs stand in about 15 minutes.")
     st.html(place_cards_html())
@@ -245,11 +303,14 @@ if ss.step == 0:
         with st.form("add_song", clear_on_submit=True):
             title = st.text_input("Song title", max_chars=200, help="Any language or script, e.g. Hindi.")
             writers = st.text_input("Writers", max_chars=300, placeholder="Your Name; Co-writer Name",
-                                    help="Separate names with ;")
+                                    help="Separate names with ;. Any script works: 김민수, अरिजीत सिंह or "
+                                         "やまだ たろう match their Latin spellings too.")
             c1, c2 = st.columns(2)
             year = c1.number_input("Year first released", min_value=1800, max_value=2100, value=None, step=1,
                                    placeholder="e.g. 2024")
-            country = c2.text_input("Country first released", value="US", max_chars=60)
+            country = c2.text_input("Country first released", value="US", max_chars=60,
+                                    help="Songs first released in India, South Korea or Japan also get a "
+                                         "check with that country's society (IPRS, KOMCA or JASRAC).")
             added = st.form_submit_button("Add song")
         if added:
             if not title.strip():
@@ -311,6 +372,11 @@ elif ss.step == 1:
             if r.live_check_url:
                 st.link_button("Check the live records",
                                copyright_search_url(r.title))
+    if proof_cards(reports):
+        st.download_button("Download Copyright Office proof cards", render_proof_cards(reports),
+                           "copyright_proof_cards.html", "text/html",
+                           help="Each record's number, date, claimants and authors on one printable page, for "
+                                "correcting or disputing a record. A public record, not proof of ownership.")
     c1, c2 = st.columns(2)
     if c1.button("← Back"):
         go(0)
@@ -377,6 +443,53 @@ elif ss.step == 2:
             ss.answers[i].pro = answer_radio(f"Is **{s['title']}** listed with you as a writer?",
                                              ss.answers[i].pro, f"q_pro_{i}")
 
+    home_songs = [(i, s, home_society(s.get("country"))) for i, s in enumerate(ss.songs)]
+    home_songs = [(i, s, soc) for i, s, soc in home_songs if soc]
+    if p.writes and home_songs:
+        st.divider()
+        st.subheader("🌏 Your home-country society")
+        st.write(PLACES["home"].pays + " Songs first released outside the US are checked there too.")
+        for i, s, soc in home_songs:
+            st.markdown(f"**{s['title']}** · first released in {soc.country}: **{soc.name}** ({soc.full_name})")
+            st.caption(soc.how_to_check)
+            st.link_button(soc.url_label, soc.url)
+            ss.answers[i].home = answer_radio(f"Is **{s['title']}** registered with {soc.name} with your name?",
+                                              ss.answers[i].home, f"q_home_{i}")
+        st.info(home_songs[0][2].fit)
+
+    if p.writes:
+        st.divider()
+        st.subheader("🧾 Do your records agree? (optional)")
+        st.write("Copy what Songview and the MLC show for a song, and we'll compare the names, shares and song "
+                 "codes with what you entered and with the Copyright Office record. Differences are flagged, "
+                 "not judged: you and your co-writers know which is right.")
+        reports = current_reports()
+        for i, (s, r) in enumerate(zip(ss.songs, reports)):
+            a = ss.answers[i]
+            with st.expander(f"{s['title']}"):
+                record = (r.song_matches or r.variant_matches or [None])[0]
+                if record:
+                    st.caption(f"Copyright Office record {record.registration_number} names: "
+                               + (", ".join(record.names()) or "no names"))
+                c1, c2 = st.columns(2)
+                a.songview_writers = c1.text_area(
+                    "Writers and shares in Songview", a.songview_writers, max_chars=600, key=f"cc_sv_{i}",
+                    placeholder="Sam Rivera 50\nJo Park 50", help="One writer per line, share optional.")
+                a.songview_iswc = c1.text_input("ISWC in Songview (optional)", a.songview_iswc, max_chars=20,
+                                                key=f"cc_sv_iswc_{i}", placeholder="T-034.524.680-1")
+                a.mlc_writers = c2.text_area(
+                    "Writers and shares at the MLC", a.mlc_writers, max_chars=600, key=f"cc_mlc_{i}",
+                    placeholder="Sam Rivera 50\nJo Park 50", help="One writer per line, share optional.")
+                a.mlc_iswc = c2.text_input("ISWC at the MLC (optional)", a.mlc_iswc, max_chars=20,
+                                           key=f"cc_mlc_iswc_{i}", placeholder="T-034.524.680-1")
+                check = current_checks(reports)[i]
+                if check.findings:
+                    for f in check.findings:
+                        st.warning(f"{f.message} {f.fix}")
+                    st.caption(DISAGREE_NOTE + f" [Washington Lawyers for the Arts]({LINKS['wla']})")
+                elif check.compared:
+                    st.success("Everything you copied agrees with your writers list.")
+
     c1, c2 = st.columns(2)
     if c1.button("← Back"):
         go(1)
@@ -389,7 +502,7 @@ elif ss.step == 2:
 elif ss.step == 3:
     sync_answers()
     reports = current_reports()
-    health = build_health(reports, ss.answers, ss.profile)
+    health = build_health(reports, ss.answers, ss.profile, current_checks(reports))
     ss.health = health
     actions = health.actions
     for a in actions:   # read ticks first, so the gauge above the checkboxes is never one click behind
@@ -411,6 +524,8 @@ elif ss.step == 3:
             ss.streams = streams
             split = stream_split(health, ss.done, streams) if ss.profile.writes else None
             st.html(gauge_html(reach.now_pct, reach.after_pct, split))
+            if split:
+                st.html(money_rank_html(money_at_stake(health, ss.done, streams)))
             st.caption(REACH_NOTE + " Stream counts are a rough split across your songs.")
     m1, m2, m3 = st.columns(3)
     m1.metric("Songs checked", len(health.songs))
@@ -420,10 +535,17 @@ elif ss.step == 3:
         st.warning(f"**Notice:** {deadline_notice()}")
 
     st.subheader("Where each song stands")
+    shown = places_shown([s.statuses for s in health.songs])
     st.table([{"Song": s.title, **{PLACES[k].name: f"{STATUS_SYMBOL[s.statuses[k]]} {STATUS_LABEL[s.statuses[k]]}"
-                                   for k in ORDER}} for s in health.songs])
+                                   for k in shown}} for s in health.songs])
 
-    st.subheader("Your plan (most urgent first)")
+    st.subheader("Your plan")
+    by_money = ss.profile.writes and ss.get("streams", 0) > 0 and st.radio(
+        "Order my plan by", ["Most urgent first", "Most money at stake first"], horizontal=True,
+        key="plan_order") == "Most money at stake first"
+    if by_money:
+        actions = [g.action for g in money_at_stake(health, set(), ss.streams)] + \
+                  [a for a in actions if not a.reach]
     if not actions:
         st.success("All set. Nothing to do.")
     # Green "Completed" box at the bottom right of each plan card (Streamlit adds st-key-<key> to keyed containers).
@@ -455,7 +577,7 @@ elif ss.step == 3:
 # ---------- Step 5: Report and save ----------
 else:
     reports = current_reports()
-    health = build_health(reports, ss.answers, ss.profile)
+    health = build_health(reports, ss.answers, ss.profile, current_checks(reports))
     st.markdown("**Save both files:** the report to read or print, the checklist to pick up later.")
     st.download_button("Download my Royalty Health Report",
                        render_report(health, ss.done, streams=ss.get("streams", 0) if ss.profile.writes else 0),
@@ -475,3 +597,7 @@ else:
     if st.button("← Back to my plan"):
         go(3)
         st.rerun()
+
+# ---------- Footer, on every page ----------
+st.divider()
+st.caption(FOOTER + " See About and Terms in the sidebar.")

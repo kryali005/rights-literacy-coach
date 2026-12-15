@@ -44,3 +44,37 @@ HOWTO_TIPS = [
     "Use the name on your registrations, not only your stage name.",
     "\"Not sure\" is fine. Your plan shows how to find out.",
 ]
+
+# ---------- About and Terms (shown in the footer of every page and on the About and Terms page) ----------
+CONTACT_EMAIL = "rightscheck.pilot@gmail.com"
+FOOTER = (f"{APP_NAME} is a free educational tool, guidance only and not legal advice. It isn't affiliated "
+          "with or endorsed by the MLC, ASCAP, BMI, SESAC, GMR, SoundExchange or the US Copyright Office. "
+          "Records may be incomplete or out of date: always confirm with the official source.")
+NOT_AFFILIATED = ("JiyaCues isn't affiliated with or endorsed by the MLC, ASCAP, BMI, SESAC, GMR, SoundExchange "
+                  "or the US Copyright Office. Their names are used only to point you to official sources.")
+
+
+def terms_sections(data_through: str = "") -> list[tuple[str, str]]:
+    """The About and Terms page: (heading, text) pairs. data_through is the Copyright Office snapshot date."""
+    through = f" Our copy of Copyright Office records covers registrations through {data_through}." if data_through else ""
+    return [
+        ("Educational purpose", f"{APP_NAME} is a free educational tool. It doesn't collect royalties, register "
+                                "songs or act on your behalf. Guidance only, not legal advice."),
+        ("No relationship", f"Using {APP_NAME} doesn't create a lawyer-client, agent or manager relationship."),
+        ("Not affiliated", NOT_AFFILIATED.replace("JiyaCues", APP_NAME)),
+        ("Data accuracy", "Records come from public sources and may be incomplete or out of date. Always confirm "
+                          "with the official source." + through),
+        ("AI explanations", "Some explanations are written by AI and can contain mistakes. The facts come from "
+                            "official records and the app's own rules, never from AI."),
+        ("Royalty amounts", "Dollar ranges are rough guidance from published averages, not actuals and not a "
+                            "promise of payment. Verify them with each royalty registration source."),
+        ("No warranty or liability", "Provided as is, without warranties of any kind. We aren't liable for "
+                                     "decisions made using this tool."),
+        ("Privacy", f"{APP_NAME} stores nothing you enter: your songs, answers and anything you copy in stay in "
+                    "this browser tab and are gone when you close it, unless you download your own checklist "
+                    "file. If AI explanations are turned on, song titles, writer names, years and the check "
+                    "results are sent to Anthropic's API to write them. The feedback form is separate and keeps "
+                    f"only what you choose to send. Questions or removal requests: {CONTACT_EMAIL}."),
+        ("Age", f"For users 18 and over, or 13 to 17 with a parent's or guardian's permission. {APP_NAME} is not "
+                "for children under 13."),
+    ]
