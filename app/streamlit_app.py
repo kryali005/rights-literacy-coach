@@ -32,7 +32,8 @@ from rights_coach.brand import (APP_NAME, DISCLAIMER, HOWTO_STEPS, HOWTO_TIPS, H
 from rights_coach.coach import explain  # noqa: E402
 from rights_coach.health import (  # noqa: E402
     MAX_SONGS, MLC_WAITING_SHARE, MLC_WAITING_SOURCE, NO, STATUS_LABEL, STATUS_SYMBOL, UNSURE, YES, Profile, SongAnswers, build_health,
-    STREAM_CHOICES, action_gain, from_checklist, royalty_reach, stream_split, to_checklist,
+    MLC_HISTORICAL_SOURCE, MLC_HISTORICAL_UNPAID, MONEY_NOTE, PAY_PER_MILLION_STREAMS, PAY_RATE_LABEL,
+    PAY_RATE_SOURCE, STREAM_CHOICES, action_gain, dollar_range, dollar_range_text, from_checklist, royalty_reach, stream_split, to_checklist,
 )
 from rights_coach.places import (LINKS, ORDER, PLACES, copyright_search_url, deadline_notice,  # noqa: E402
                                  first_writer, mlc_search_url, songview_search_url)
@@ -70,6 +71,24 @@ def place_cards_html() -> str:
     return f"<div style='display:flex;flex-wrap:wrap;gap:.6rem;margin:.4rem 0 1rem'>{cards}</div>"
 
 
+def money_html(risk_streams: int) -> str:
+    """Rough yearly dollar range for the streams not set up to pay, with its source and the guidance note.
+    Only numbers and text the app wrote go into this HTML."""
+    rng = dollar_range(risk_streams)
+    if not rng:
+        return ""
+    low_rate, high_rate = PAY_PER_MILLION_STREAMS
+    return ("<div style='background:#FFF8E1;border:1px solid #E0B400;border-radius:8px;padding:10px 14px;"
+            "margin:0 0 14px;color:#002244'>"
+            "<div style='font-size:13px'>Songwriter royalties that could be at stake on those streams</div>"
+            f"<div style='font-size:24px;font-weight:600'>About {dollar_range_text(rng)} a year</div>"
+            "<div style='font-size:12px;color:#5b6b7a;margin-top:4px'>A rough range, shared among all the "
+            "co-writers and publishers on each song, so your share may be smaller. Based on US payouts of "
+            f"${low_rate:,} to ${high_rate:,} per million streams, depending on the service "
+            f"(<a href='{PAY_RATE_SOURCE}' target='_blank' rel='noopener'>{PAY_RATE_LABEL}</a>).</div>"
+            f"<div style='font-size:13px;font-weight:600;margin-top:6px'>{MONEY_NOTE}</div></div>")
+
+
 def gauge_html(now_pct: int, after_pct: int, split: tuple[int, int] | None) -> str:
     """The royalty gauge. Only numbers we computed go into this HTML, never anything a visitor typed."""
     tiles = ""
@@ -81,7 +100,8 @@ def gauge_html(now_pct: int, after_pct: int, split: tuple[int, int] | None) -> s
                  f"<div style='font-size:28px;font-weight:600;color:#8a2b1b'>{risk:,}</div></div>"
                  "<div style='flex:1 1 180px;background:#EEF8E6;border-radius:8px;padding:10px 14px'>"
                  "<div style='font-size:13px;color:#2E5E12'>Streams set up to pay you</div>"
-                 f"<div style='font-size:28px;font-weight:600;color:#2E5E12'>{safe:,}</div></div></div>")
+                 f"<div style='font-size:28px;font-weight:600;color:#2E5E12'>{safe:,}</div></div></div>"
+                 + money_html(risk))
     gain = after_pct - now_pct
     return (tiles +
             "<div style='display:flex;justify-content:space-between;align-items:baseline;color:#002244'>"
@@ -367,6 +387,8 @@ elif ss.step == 3:
         with st.container(border=True):
             st.markdown(f"📊 **{MLC_WAITING_SHARE} streaming royalties** at the MLC is still waiting to be matched "
                         f"or claimed. ([MLC, 2025]({MLC_WAITING_SOURCE}))")
+            st.markdown(f"💵 About **\\${MLC_HISTORICAL_UNPAID}** in older US streaming royalties (from before 2021) "
+                        f"is still waiting to be paid out. ([Music Business Worldwide, Oct 2026]({MLC_HISTORICAL_SOURCE}))")
             streams = st.selectbox(
                 "Roughly how many US streams do your songs get a year? (optional)", STREAM_CHOICES,
                 format_func=lambda n: "Not sure" if n == 0 else f"About {n:,}",

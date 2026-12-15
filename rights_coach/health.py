@@ -99,7 +99,7 @@ class HealthReport:
 
 
 # ---------- Royalty Reach: a proxy for how much of an artist's royalties can reach them ----------
-# No dollar amounts. A "money pipe" is one song at one place that pays it (the MLC, a PRO, SoundExchange).
+# Royalty Reach itself has no dollar amounts. A "money pipe" is one song at one place that pays it (the MLC, a PRO, SoundExchange).
 # The Copyright Office protects ownership but pays nothing, so it isn't counted.
 MONEY_PLACES = ("mlc", "pro", "soundexchange")
 
@@ -107,6 +107,23 @@ MONEY_PLACES = ("mlc", "pro", "soundexchange")
 # holds as unmatched (7.8%) or unclaimed (6.2%), per its 2025 annual royalty recap.
 MLC_WAITING_SHARE = "1 in 7"   # 7.8% + 6.2% = 14%
 MLC_WAITING_SOURCE = "https://pages.themlc.com/2025-annual-royalty-recap"
+
+# Public context in dollars: historical unmatched US streaming mechanicals handed to the MLC in 2021 that are
+# still undistributed, by Music Business Worldwide's calculation (Oct 2026).
+MLC_HISTORICAL_UNPAID = "158.6 million"
+MLC_HISTORICAL_SOURCE = ("https://www.musicbusinessworldwide.com/the-mlc-has-paid-out-more-than-4-2bn-to-songwriters-"
+                         "and-publishers-to-date-and-will-begin-market-share-distributions-of-unmatched-and-unclaimed-"
+                         "royalties-in-april-2027/")
+
+# ---------- Rough dollar range (Step 4 only; guidance, never a promise) ----------
+# US songwriter and publisher payouts (mechanical + performance) per 1 million streams, lowest and highest
+# service: Spotify free tier $800, Amazon Music paid $3,743. NMPA, from MLC data, reported June 2026.
+# The money is shared among every writer and publisher on a song, so one artist's share is smaller.
+PAY_PER_MILLION_STREAMS = (800, 3_743)
+PAY_RATE_SOURCE = "https://www.digitalmusicnews.com/2026/06/29/us-music-publisher-payouts-dsps-may-2026/"
+PAY_RATE_LABEL = "NMPA, from MLC data, June 2026"
+MONEY_NOTE = ("Note: These royalty amounts are for guidance only and are not actuals. "
+              "Verify them with each royalty registration source.")
 
 
 @dataclass
@@ -181,6 +198,23 @@ def _rough(n: float) -> int:
     from math import floor, log10
     step = 10 ** max(0, floor(log10(n)) - 1)
     return int(round(n / step) * step)
+
+
+def dollar_range(streams: int) -> tuple[float, float] | None:
+    """Rough yearly songwriter royalties (low, high) for a number of US streams, rounded to two significant
+    figures. Guidance only: a range across services, not what anyone is owed. None when there are no streams."""
+    if streams <= 0:
+        return None
+    low, high = (streams * rate / 1_000_000 for rate in PAY_PER_MILLION_STREAMS)
+    return (_rough(low) if low >= 1 else low, _rough(high) if high >= 1 else high)
+
+
+def dollar_range_text(rng: tuple[float, float]) -> str:
+    """'$40 to $190', with 'under $1' for tiny amounts. Never more precise than whole dollars."""
+    low, high = rng
+    if high < 1:
+        return "under $1"
+    return ("under $1" if low < 1 else f"${int(low):,}") + f" to ${int(high):,}"
 
 
 def action_gain(health: "HealthReport", done: set[str], action_id: str) -> int:
@@ -387,6 +421,8 @@ def from_checklist(text: str) -> tuple[list[dict], Profile, list[SongAnswers], s
     return songs, profile, answers, done
 
 
-__all__ = ["Reach", "royalty_reach", "stream_split", "action_gain", "STREAM_CHOICES", "MONEY_PLACES", "Profile", "SongAnswers", "SongHealth", "Action", "HealthReport", "build_health", "to_checklist",
+__all__ = ["Reach", "royalty_reach", "stream_split", "dollar_range", "dollar_range_text", "MONEY_NOTE",
+           "PAY_PER_MILLION_STREAMS", "PAY_RATE_SOURCE", "PAY_RATE_LABEL", "MLC_HISTORICAL_UNPAID",
+           "MLC_HISTORICAL_SOURCE", "action_gain", "STREAM_CHOICES", "MONEY_PLACES", "Profile", "SongAnswers", "SongHealth", "Action", "HealthReport", "build_health", "to_checklist",
            "from_checklist", "STATUS_LABEL", "STATUS_SYMBOL", "MLC_MARKET_SHARE_START", "YES", "NO", "UNSURE",
            "OK", "GAP", "CHECK", "NA", "OPTIONAL"]
