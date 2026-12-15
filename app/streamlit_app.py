@@ -390,18 +390,24 @@ elif ss.step == 3:
     st.subheader("Your plan (most urgent first)")
     if not actions:
         st.success("All set. Nothing to do.")
+    # Green "Completed" box at the bottom right of each plan card (Streamlit adds st-key-<key> to keyed containers).
+    st.html("<style>[class*='st-key-done_box_']{background:#EEF8E6;border:2px solid #2E7D32;"
+            "border-radius:8px;padding:.35rem .7rem}"
+            "[class*='st-key-done_box_'] label p{color:#1B5E20;font-weight:700}</style>")
     for n, a in enumerate(actions, 1):
         with st.container(border=True):
             pts = action_gain(health, ss.done, a.id)
-            checked = st.checkbox(f"**{n}. {a.title}**" + (f"  :green[+{pts} pts]" if pts > 0 else ""),
-                                  value=a.id in ss.done, key=f"done_{a.id}")
-            (ss.done.add if checked else ss.done.discard)(a.id)
+            st.markdown(f"**{n}. {a.title}**" + (f"  :green[+{pts} pts]" if pts > 0 else ""))
             st.caption(PLACES[a.place].name + (" · before April 2027" if a.deadline else ""))
             if a.songs:
                 st.write("Songs: " + ", ".join(a.songs))
             for step_text in a.steps:
                 st.markdown(f"- {step_text}")
             st.link_button(a.link_label, a.link)
+            _, right = st.columns([3, 1])
+            with right, st.container(key=f"done_box_{a.id}"):
+                checked = st.checkbox("Completed", value=a.id in ss.done, key=f"done_{a.id}")
+            (ss.done.add if checked else ss.done.discard)(a.id)
     c1, c2 = st.columns(2)
     if c1.button("← Back to the checks"):
         go(2)
