@@ -19,3 +19,6 @@ evals/results/*.json
 !evals/test_songs.csv
 !tests/fixtures/sample_records.csv
 !.devcontainer/devcontainer.json
+
+# API keys live only in Streamlit Secrets, never in this repo
+.streamlit/secrets.toml
