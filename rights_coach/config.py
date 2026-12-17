@@ -19,6 +19,17 @@ class MatchSettings:
 
 
 @dataclass(frozen=True)
+class AiSettings:
+    per_session: int = 3
+    per_hour: int = 20
+    per_day: int = 60
+    max_songs: int = 25
+    timeout_seconds: float = 30
+    max_retries: int = 1
+    effort: str = "low"
+
+
+@dataclass(frozen=True)
 class Settings:
     coach_model: str
     judge_model: str
@@ -28,6 +39,7 @@ class Settings:
     duckdb_path: Path
     table: str
     prompt_version: str
+    ai: AiSettings = AiSettings()
 
 
 def load_settings(path: Path | None = None, overrides: dict[str, Any] | None = None) -> Settings:
@@ -46,4 +58,5 @@ def load_settings(path: Path | None = None, overrides: dict[str, Any] | None = N
         duckdb_path=ROOT / raw["records"]["duckdb_path"],
         table=raw["records"]["table"],
         prompt_version=raw.get("prompt_version", "coach_v1"),
+        ai=AiSettings(**{k: v for k, v in (raw.get("ai") or {}).items() if k in AiSettings.__dataclass_fields__}),
     )

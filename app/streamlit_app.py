@@ -3,7 +3,7 @@
 1 Your songs  2 Copyright check  3 Royalty checks  4 Your plan  5 Report and save
 
 Run locally:  streamlit run app/streamlit_app.py
-Hosted:       Streamlit Community Cloud. Optional secrets: RECORDS_URL, ANTHROPIC_API_KEY, FEEDBACK_URL.
+Hosted:       Streamlit Community Cloud. Optional secrets: RECORDS_URL, ANTHROPIC_API_KEY, FEEDBACK_URL, AI_EXPLANATIONS ("off" to pause AI).
 Nothing an artist enters is stored: they keep a checklist file to resume later.
 """
 
@@ -21,7 +21,7 @@ import streamlit as st
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 try:  # hosted secrets -> environment, before the service layer reads them
-    for _key in ("RECORDS_URL", "ANTHROPIC_API_KEY", "FEEDBACK_URL"):
+    for _key in ("RECORDS_URL", "ANTHROPIC_API_KEY", "FEEDBACK_URL", "AI_EXPLANATIONS"):
         if _key in st.secrets and not os.environ.get(_key):
             os.environ[_key] = str(st.secrets[_key])
 except Exception:
@@ -209,7 +209,7 @@ def current_reports():
     if ss.reports is None or ss.reports_for != key:
         with st.spinner(f"Checking {len(ss.songs)} songs..."):
             ss.reports = check_many(ss.songs)
-            ss.coached = explain(ss.reports, get_settings())
+            ss.coached = explain(ss.reports, get_settings(), session=ss)
             ss.reports_for = key
     return ss.reports
 
@@ -360,6 +360,9 @@ elif ss.step == 1:
     if not demo and data_through():
         st.caption(f"Records through {data_through()}.")
     by_title = {s.get("title"): s for s in coached.get("songs", [])}
+    if coached.get("fallback_reason"):
+        st.caption("AI explanations aren't available right now, so you're seeing our standard explanations. "
+                   "The check results are the same.")
     for r in reports:
         with st.expander(f"{r.title}: {COPYRIGHT_LABELS[r.status]}"):
             c = by_title.get(r.title, {})

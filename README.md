@@ -138,6 +138,9 @@ The project computer only holds code. The data scripts refuse to run anywhere ex
 3. **Secrets** (in the app's settings, never in the repo):
    - `RECORDS_URL = "<the download link>"`: the app downloads the data once at startup. Without it, the app runs in demo mode on the 35-record sample.
    - `ANTHROPIC_API_KEY = "<a key with a monthly spend limit>"`: optional. Without it, explanations use standard text.
+   - `AI_EXPLANATIONS = "off"`: optional pause switch. Turns AI explanations off without deleting the key.
+   - AI rate limits live in `config.yaml` under `ai:` (per visitor, per hour, per day, songs per call). When a limit
+     is reached the app shows standard text instead. The Console spend limit is the hard cap behind them.
 
 ### How current the data is
 

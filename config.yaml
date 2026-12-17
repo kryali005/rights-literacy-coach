@@ -4,6 +4,14 @@ model:
   coach: claude-sonnet-5-5        # writes the plain-language explanations
   judge: claude-opus-5-5          # scores coach output in evals (optional)
   max_tokens: 1500
+ai:                               # AI explanations: off unless ANTHROPIC_API_KEY is set
+  per_session: 3                  # AI explanations one visitor gets; after that, standard text
+  per_hour: 20                    # for the whole app, all visitors together
+  per_day: 60                     # for the whole app, all visitors together
+  max_songs: 25                   # bigger lists get standard text (keeps each call small)
+  timeout_seconds: 30             # give up and show standard text after this
+  max_retries: 1                  # one retry on a network blip or a busy API
+  effort: low                     # short, plain explanations; also keeps thinking tokens low
 match:
   min_title_score: 90             # fuzzy title similarity (0-100) to keep a candidate
   writer_weight: 0.35             # share of the match score that comes from writer names

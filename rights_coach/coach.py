@@ -15,6 +15,7 @@ from pathlib import Path
 from .checker import SongReport
 from .config import ROOT, Settings
 from .knowledge import Note, allowed_sources, load_notes, topics_for
+from .limits import AiLimiter, shared_limiter
 
 BANNED = re.compile(r"\b(you are owed|you're owed|legal advice:|guaranteed|you will receive \$)", re.I)
 
@@ -107,29 +108,61 @@ def check_guardrails(result: dict, sources: set[str]) -> list[str]:
     return problems
 
 
-def explain(reports: list[SongReport], settings: Settings) -> dict:
-    """AI explanation when an API key is set and guardrails pass; template text otherwise."""
-    if not os.environ.get("ANTHROPIC_API_KEY"):
+def ai_enabled() -> bool:
+    """AI explanations run only with a key, and the AI_EXPLANATIONS secret can switch them off."""
+    if os.environ.get("AI_EXPLANATIONS", "on").strip().lower() in ("off", "false", "0", "no"):
+        return False
+    return bool(os.environ.get("ANTHROPIC_API_KEY"))
+
+
+def _fallback(reports: list[SongReport], why: str) -> dict:
+    return {**explain_offline(reports), "fallback_reason": why}
+
+
+def explain(reports: list[SongReport], settings: Settings, session=None, limiter: AiLimiter | None = None) -> dict:
+    """AI explanation when an API key is set, limits allow it and guardrails pass; template text otherwise.
+
+    `session` is the visitor's session state (for the per-visitor limit); `limiter` defaults to the
+    app-wide one built from config.yaml.
+    """
+    if not ai_enabled():
         return explain_offline(reports)
+    ai = settings.ai
+    if len(reports) > ai.max_songs:
+        return _fallback(reports, f"more than {ai.max_songs} songs")
+    limiter = limiter or shared_limiter(ai.per_session, ai.per_hour, ai.per_day)
+    refused = limiter.try_acquire(session)
+    if refused:
+        return _fallback(reports, refused)
     import anthropic
 
     notes = load_notes()
     system = (ROOT / "prompts" / f"{settings.prompt_version}.md").read_text(encoding="utf-8")
-    client = anthropic.Anthropic()
-    msg = client.messages.create(
-        model=settings.coach_model,
-        max_tokens=settings.max_tokens,
-        system=system,
-        messages=[{"role": "user", "content": build_prompt(reports, notes)}],
-    )
+    client = anthropic.Anthropic(timeout=ai.timeout_seconds, max_retries=ai.max_retries)
+    try:
+        msg = client.messages.create(
+            model=settings.coach_model,
+            max_tokens=settings.max_tokens,
+            system=system,
+            output_config={"effort": ai.effort},
+            messages=[{"role": "user", "content": build_prompt(reports, notes)}],
+        )
+    except anthropic.RateLimitError:
+        return _fallback(reports, "Anthropic rate limit")
+    except anthropic.APIStatusError as e:  # e.g. spend limit reached, bad key, API down
+        return _fallback(reports, f"Anthropic error {e.status_code}")
+    except anthropic.APIConnectionError:  # includes timeouts
+        return _fallback(reports, "could not reach Anthropic")
+    if msg.stop_reason != "end_turn":
+        return _fallback(reports, f"AI answer stopped early ({msg.stop_reason})")
     text = "".join(b.text for b in msg.content if getattr(b, "type", "") == "text")
     try:
         result = json.loads(text[text.find("{"): text.rfind("}") + 1])
     except ValueError:
-        return {**explain_offline(reports), "fallback_reason": "AI answer was not valid JSON"}
+        return _fallback(reports, "AI answer was not valid JSON")
     problems = check_guardrails(result, allowed_sources(notes))
     if problems:
-        return {**explain_offline(reports), "fallback_reason": "; ".join(problems)}
+        return _fallback(reports, "; ".join(problems))
     result["mode"] = "ai"
     result["model"] = settings.coach_model
     return result
