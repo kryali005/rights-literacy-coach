@@ -21,7 +21,7 @@ jobs:
       RELEASE: ${{ inputs.release }}
       DATA_THROUGH: ${{ inputs.data_through }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
