@@ -431,7 +431,9 @@ def build_actions(reports: list[SongReport], answers: list[SongAnswers], profile
     # 5. Copyright Office: protection, not payment.
     co_missing = [h.title for h in health if h.statuses["copyright"] == GAP]
     if co_missing:
-        acts.append(Action("co-register", "copyright", "Consider registering these songs with the Copyright Office", [
+        acts.append(Action("co-register", "copyright", "Double-check, then register these songs with the Copyright Office", [
+            "First check the title and writers' spelling, and search the Copyright Office live records: our copy "
+            "of the records stops at a set date, and a typo can hide a real registration.",
             "Registration doesn't pay royalties, but it's the public record of ownership and lets you take "
             "action if your song is copied.",
             "Register the song (musical work) and, if you own it, the recording: they are separate.",

@@ -36,10 +36,34 @@ TEMPLATES = {
                       "Anyone may record or arrange it; only new material in an arrangement can be protected.",
                       "If you made a new arrangement or recording, you can register your own new material.",
                       "public_domain"),
-    "not_found": ("No US copyright registration was found for this song.",
-                  "Registration creates a public ownership record, and US works need it before an infringement suit.",
-                  "Consider registering the song (PA) and recording (SR), then register the song with the MLC and a PRO.",
+    "not_found": ("No match found in our copy of the records. Please check the spelling.",
+                  "A typo, a missing word or a version tag can hide a real registration, and our copy stops at a "
+                  "set date.",
+                  "Check the title and writers' spelling, then search the Copyright Office live records. Only if "
+                  "it still isn't there, register the song (PA) and recording (SR) you own.",
                   "copyright_registration"),
+    "not_found_near": ("No exact match. The closest title in the records is \"{closest}\". Please check the "
+                       "spelling.",
+                       "A one-letter difference can hide a real registration.",
+                       "Check the title's spelling and search the Copyright Office live records before deciding "
+                       "the song isn't registered.",
+                       "copyright_registration"),
+    "possible_match_writers": ("We found a registration with this title{numbers}, but it names different writers. "
+                               "It may be someone else's song with the same title.",
+                               "Only a record that names you (or your publisher) shows you own the song.",
+                               "Check the writers' spelling. Then search the Copyright Office live records for your "
+                               "name to see whether your song has its own record.",
+                               "copyright_registration"),
+    "possible_match_no_writer": ("We found registrations with this title{numbers}, but no writer was entered, so we "
+                                 "can't tell whether any is yours.",
+                                 "Songs often share titles, so a match by title alone isn't proof.",
+                                 "Add the writers' names in step 1 and check again.",
+                                 "copyright_registration"),
+    "possible_match_near": ("We found a close title that names your writer{numbers}. Please check the spelling.",
+                            "A one-letter difference in the title can hide your registration.",
+                            "Compare the title on the record with yours, then confirm in the Copyright Office "
+                            "live records.",
+                            "copyright_registration"),
     "not_found_foreign": ("No US copyright registration was found for this song.",
                           "Songs first released outside the US are protected here without a US registration; "
                           "registration is optional for them.",
@@ -58,8 +82,12 @@ TEMPLATES = {
 def _template_key(report: SongReport) -> str:
     if report.status == "not_found" and not report.us_work:
         return "not_found_foreign"
-    if report.status == "possible_match" and report.match_basis == "spelling_variant":
-        return "possible_match_variant"
+    if report.status == "not_found" and getattr(report, "closest_title", ""):
+        return "not_found_near"
+    if report.status == "possible_match":
+        return {"spelling_variant": "possible_match_variant", "writer_mismatch": "possible_match_writers",
+                "no_writer": "possible_match_no_writer", "near_title": "possible_match_near"
+                }.get(report.match_basis, "possible_match")
     return report.status
 
 
@@ -68,11 +96,25 @@ def _template(report: SongReport, notes: dict[str, Note]) -> dict:
     numbers = ", ".join(m.registration_number for m in (report.song_matches or report.variant_matches)[:3])
     return {
         "title": report.title,
-        "what_we_found": found.format(numbers=f" ({numbers})" if numbers else ""),
+        "what_we_found": found.format(numbers=f" ({numbers})" if numbers else "",
+                                      closest=getattr(report, "closest_title", "")),
         "why_it_matters": why,
         "next_step": step,
         "source_url": notes[topic].source,
     }
+
+
+def explanations_for(reports: list[SongReport], coached: dict) -> list[dict]:
+    """The explanation for each report, in the same order. Matched by position, not title, so two songs
+    with the same title (one with writers, one without) never swap explanations. When the AI's list
+    doesn't line up with the reports, those songs get the standard text."""
+    notes = load_notes()
+    given = coached.get("songs", []) if coached else []
+    out = []
+    for i, r in enumerate(reports):
+        c = given[i] if i < len(given) and isinstance(given[i], dict) else {}
+        out.append(c if c.get("title") == r.title else _template(r, notes))
+    return out
 
 
 def explain_offline(reports: list[SongReport]) -> dict:
@@ -88,7 +130,7 @@ def build_prompt(reports: list[SongReport], notes: dict[str, Note]) -> str:
     topics = sorted({t for r in reports for t in topics_for(r)})
     refs = "\n\n".join(f"[{notes[t].title}] source_url: {notes[t].source}\n{notes[t].body}" for t in topics)
     data = [{"title": r.title, "writers": r.writers, "year": r.year, "status": r.status, "reason": r.reason,
-             "match_basis": r.match_basis, "first_released_in": r.country or "US", "us_work": r.us_work,
+             "match_basis": r.match_basis, "warnings": r.warnings, "first_released_in": r.country or "US", "us_work": r.us_work,
              "song_registrations": [m.registration_number for m in r.song_matches[:3]],
              "spelling_variant_registrations": [m.registration_number for m in r.variant_matches[:3]],
              "recording_registrations": [m.registration_number for m in r.recording_matches[:3]]}

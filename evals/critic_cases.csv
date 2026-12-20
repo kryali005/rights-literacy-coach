@@ -1,0 +1,13 @@
+case,title,writers,year,expected_status,expected_basis,expect_warning,live_app_before,what_good_looks_like
+C01,Sweet Child O' Mine,Axl Rose; Slash; Izzy Stradlin; Duff McKagan; Steven Adler,1987,registered,writer_confirmed,no,Registered,Registered with the record number
+C02,Smells Like Teen Spirit,Kurt Cobain; Krist Novoselic; Dave Grohl,1991,registered,writer_confirmed,no,Registered,Registered with the record number
+C03,Ｔａｋｅ Ｏｎ Ｍｅ,Morten Harket,,registered,writer_confirmed,no,Registered,Full-width letters read as normal letters
+C04,Every Breath You Take,Sting,,registered,writer_confirmed,no,"Registered, but the text underneath said possible match",Label and text agree
+C05,Like a Prayer,Cyndi Lauper,1989,possible_match,writer_mismatch,no,"Possible match, please confirm",Says the record names different writers
+C06,Waterfalls,Whitney Houston,1995,possible_match,writer_mismatch,no,"Possible match, please confirm",Says the record names different writers
+C07,Don't Stop Believin',Nancy Perry,,possible_match,writer_mismatch,no,Registered,Not Registered: same surname but a different writer (Steve Perry)
+C08,Eye of the Tiger,Tony Tiger,,possible_match,writer_mismatch,no,Registered,Not Registered: a word in the title is not a writer
+C09,Every Breath You Take,,,possible_match,no_writer,yes,Accepted without any warning,Warns that no writer was entered
+C10,Wonderwall,Noel Gallagher,1930,registered,writer_confirmed,yes,Public domain (US),Not public domain; warns the year doesn't fit the records
+C11,Sweet Dreems (Are Made of This),Annie Lennox,,possible_match,near_title,no,"No registration found, then ""Consider registering""",Finds the close title and asks to check the spelling
+C12,Creep (Acoustic),Thom Yorke,,registered,writer_confirmed,no,"No registration found, then ""Consider registering""",Searches the original title without the version tag

@@ -6,6 +6,10 @@
 
 **What it keeps:** nothing. Your songs, answers and anything you copy in are processed in memory and discarded when you close the page. To come back later, you download your own checklist file and load it yourself; we never see it. The app stores no song lists, has no user accounts, and turns off Streamlit's usage statistics. The hosting service (Streamlit Community Cloud) may keep standard technical logs, as any website host does.
 
+**Checking for someone else:** an agent, manager or co-writer may check another artist's songs only with that artist's permission; the app asks you to confirm it. The same rules apply: nothing is kept, and with AI explanations on, the titles and writer names go to Anthropic. Share the results with the artist. They show what public records say, not that money is owed to anyone.
+
+**Building a big song list with AI:** the app suggests a prompt you can use in an AI assistant of your choice to turn a catalog export into the upload file. That happens in your assistant, under its own terms, not in this app. Leave out contracts, earnings and bank details, and remember co-writers' names are their personal details too.
+
 **Public records:** results come from public US Copyright Office records. The tool shows registration numbers, titles, dates and claimant names, never addresses.
 
 **Pilot feedback:** if you join the pilot, we ask separately for your consent before any follow-up or survey.

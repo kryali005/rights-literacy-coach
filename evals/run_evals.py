@@ -26,6 +26,8 @@ from rights_coach.knowledge import allowed_sources  # noqa: E402
 from rights_coach.records import RecordStore  # noqa: E402
 
 GOLD = ROOT / "evals" / "test_songs.csv"
+CRITIC_CASES = ROOT / "evals" / "critic_cases.csv"      # an outside reviewer's 12 test inputs (Dec 2026)
+CRITIC_RECORDS = ROOT / "evals" / "critic_records.csv"  # simulated records shaped like the real ones (SIM numbers)
 SAMPLE = ROOT / "tests" / "fixtures" / "sample_records.csv"
 RUBRIC = """Score the explanation for ONE song from 1 to 5 on each dimension, using the report as the only truth.
 faithfulness: every fact appears in the report (5 = all, 1 = invents facts)
@@ -75,6 +77,20 @@ def run_home_societies():
     return ok, len(rows)
 
 
+def run_critic(settings, today=date(2026, 12, 19)):
+    """The reviewer's 12 cases against simulated records: status, why, and whether a warning shows."""
+    store = RecordStore.from_csv(CRITIC_RECORDS)
+    rows = []
+    for c in csv.DictReader(open(CRITIC_CASES, encoding="utf-8")):
+        year = int(c["year"]) if c["year"].strip() else None
+        rep = check_song(store, c["title"], c["writers"], year, settings.match, settings.public_domain_term_years, today)
+        warned = bool(getattr(rep, "warnings", []))
+        ok = (rep.status == c["expected_status"] and rep.match_basis == c["expected_basis"]
+              and warned == (c["expect_warning"] == "yes"))
+        rows.append((c, rep, warned, ok))
+    return rows
+
+
 def judge(reports, coached, model):
     import anthropic
     client = anthropic.Anthropic()
@@ -115,6 +131,14 @@ def main() -> None:
     home_ok, home_n = run_home_societies()
     lines += ["", f"Two-country check (R16): {home_ok}/{home_n} gold songs released abroad got their home society."]
 
+    critic = run_critic(settings)
+    critic_ok = sum(ok for *_, ok in critic)
+    lines += ["", f"## Reviewer's 12 test cases: {critic_ok}/{len(critic)} as expected", "",
+              "| Case | Song | Writers | Year | Live app before | Now | Warning | OK |", "| --- | --- | --- | --- | --- | --- | --- | --- |"]
+    lines += [f"| {c['case']} | {c['title']} | {c['writers'] or '(blank)'} | {c['year'] or '-'} | {c['live_app_before']} | "
+              f"{r.status} ({r.match_basis or '-'}) | {'yes' if w else 'no'} | {'yes' if ok else 'NO'} |"
+              for c, r, w, ok in critic]
+
     reports = [r for _, r, _ in rows]
     coached = explain(reports, settings)
     problems = check_guardrails(coached, allowed_sources())
@@ -132,7 +156,7 @@ def main() -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
-    if acc < a.min_accuracy or problems or not names_ok or home_ok < home_n:
+    if acc < a.min_accuracy or problems or not names_ok or home_ok < home_n or critic_ok < len(critic):
         sys.exit(1)
 
 

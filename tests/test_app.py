@@ -76,3 +76,33 @@ def test_reports_say_not_affiliated():
     from rights_coach.report import render_handout, render_report
     for html in (render_report(HealthReport([], [])), render_handout()):
         assert "isn't affiliated with or endorsed by" in html
+
+
+def test_step2_says_what_is_automatic_and_warns_on_blank_writer():
+    at = AppTest.from_file("../app/streamlit_app.py", default_timeout=60).run()
+    at.text_input[1].input("Smells Like Teen Spirit")      # song title (inside the form); writers left blank
+    next(b for b in at.button if "Add song" in b.label).click().run()
+    assert any("No writers entered" in w.value for w in at.warning)
+    at.checkbox(key="consent_box").check().run()
+    _button(at, "Next: copyright").click().run()
+    assert not at.exception
+    assert any("only this Copyright Office check" in i.value for i in at.info)
+    assert any("no writer entered" in e.label for e in at.expander)
+    assert any("No writer was entered" in w.value for w in at.warning)
+
+
+def test_checking_for_someone_else_needs_their_permission():
+    at = AppTest.from_file("../app/streamlit_app.py", default_timeout=60).run()
+    _button(at, "Try it with sample songs").click().run()
+    at.checkbox(key="consent_box").check().run()
+    at.checkbox(key="for_someone_box").check().run()
+    assert _button(at, "Next: copyright").disabled
+    at.checkbox(key="permission_box").check().run()
+    assert not _button(at, "Next: copyright").disabled and not at.exception
+
+
+def test_bulk_list_prompt_asks_for_the_template_columns_only():
+    from rights_coach.brand import BULK_LIST_PROMPT, BULK_LIST_TIPS
+    assert "title,writers,year,country" in BULK_LIST_PROMPT and "Don't guess" in BULK_LIST_PROMPT
+    assert "bank details" in BULK_LIST_PROMPT and "200 songs" in BULK_LIST_TIPS
+    assert "$" not in BULK_LIST_PROMPT + BULK_LIST_TIPS

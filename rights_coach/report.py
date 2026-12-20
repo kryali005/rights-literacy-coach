@@ -128,7 +128,10 @@ KIND_LABEL = {"song": "Song (musical work)", "recording": "Sound recording", "re
 BASIS_LABEL = {"writer_confirmed": "A writer's name you entered appears on the record.",
                "co_publishers": "Several filings for this title in the same years, usually by the song's publishers.",
                "title_only": "Matched by title only. Please confirm this record is yours.",
-               "spelling_variant": "The title is spelled differently. Please confirm this record is yours."}
+               "spelling_variant": "The title is spelled differently. Please confirm this record is yours.",
+               "writer_mismatch": "The record names different writers from the ones you entered.",
+               "no_writer": "No writer was entered, so this record can't be tied to you.",
+               "near_title": "A close title that names a writer you entered. Please check the spelling."}
 
 
 def proof_cards(reports) -> list:

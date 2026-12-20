@@ -127,3 +127,22 @@ class RecordStore:
             f"SELECT {select} FROM {self.table} WHERE ({' OR '.join(like_where)}) "
             f"AND NOT ({exact_where}) LIMIT {int(limit)}", like_params + exact_params).fetchall()
         return [Record(*[(v or "") for v in row]) for row in rows]
+
+    def near_titles(self, title: str, max_edits: int, limit: int = 20) -> list[Record]:
+        """Records whose title is within `max_edits` letters of `title` ("sweet dreems" -> "sweet dreams").
+
+        Used only when nothing matched exactly, to catch typos. Candidates must share one of the
+        title's two longest words, so the comparison never runs over the whole table.
+        """
+        core = norm(title)
+        words = sorted(core.split(), key=len, reverse=True)[:2]
+        if not words:
+            return []
+        cols = self._columns()
+        select = ", ".join(COLUMNS + (["authors"] if "authors" in cols else []))
+        where = " OR ".join("title_core LIKE ?" for _ in words)
+        rows = self.con.cursor().execute(
+            f"SELECT {select} FROM {self.table} WHERE ({where}) AND title_core <> ? "
+            f"AND levenshtein(title_core, ?) <= ? ORDER BY levenshtein(title_core, ?) LIMIT {int(limit)}",
+            [f"%{w}%" for w in words] + [core, core, int(max_edits), core]).fetchall()
+        return [Record(*[(v or "") for v in row]) for row in rows]

@@ -78,3 +78,30 @@ def terms_sections(data_through: str = "") -> list[tuple[str, str]]:
         ("Age", f"For users 18 and over, or 13 to 17 with a parent's or guardian's permission. {APP_NAME} is not "
                 "for children under 13."),
     ]
+
+
+# Help for artists with big catalogs: a prompt they paste into their own AI assistant to turn a distributor
+# export or a song list into the upload template. The app never sees what they paste there.
+BULK_LIST_PROMPT = """Turn the song list below into a CSV file with exactly these columns:
+title,writers,year,country
+
+Rules:
+- One row per song (not per recording). If the same song appears more than once (remix, live, acoustic,
+  radio edit), keep one row with the original title.
+- writers: every songwriter's full name, separated by semicolons, e.g. Jane Doe; Sam Lee.
+  Leave it blank if the list doesn't say. Don't guess names.
+- year: the year the song was first released, 4 digits. Leave it blank if unknown. Don't guess.
+- country: the country where the song was first released, e.g. US or India. Use US if not stated.
+- Keep titles exactly as spelled in the list, in any language or script.
+- Put a title or name that contains a comma in double quotes.
+- Leave out everything else: shares, ISRCs, earnings, bank details, emails and addresses.
+- Reply with the CSV only.
+
+Song list:
+[paste your distributor export, spreadsheet columns or typed list here]"""
+
+BULK_LIST_TIPS = ("Have hundreds of songs? Most distributors (DistroKid, CD Baby, TuneCore and others) let you "
+                  "export your catalog. Paste that export into an AI assistant you already use, with the prompt "
+                  "below, and upload the CSV it gives you. Up to 200 songs per check. Before you paste, check the "
+                  "assistant's data settings, and leave out contracts, earnings and bank details. Your "
+                  "co-writers' names are their personal details too.")

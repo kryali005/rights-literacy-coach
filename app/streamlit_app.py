@@ -10,6 +10,7 @@ Nothing an artist enters is stored: they keep a checklist file to resume later.
 from __future__ import annotations
 
 import csv
+import datetime
 import io
 import json
 import os
@@ -28,8 +29,9 @@ except Exception:
     pass
 
 from rights_coach.brand import (APP_NAME, DISCLAIMER, FOOTER, HOWTO_STEPS, HOWTO_TIPS, HOWTO_WHAT,  # noqa: E402
-                                HOWTO_WHY, MADE_BY, PLACE_CARDS, REACH_NOTE, TAGLINE, terms_sections)
-from rights_coach.coach import explain  # noqa: E402
+                                HOWTO_WHY, MADE_BY, PLACE_CARDS, REACH_NOTE, TAGLINE, BULK_LIST_PROMPT,
+                                BULK_LIST_TIPS, terms_sections)
+from rights_coach.coach import explain, explanations_for  # noqa: E402
 from rights_coach.health import (  # noqa: E402
     MAX_SONGS, MLC_WAITING_SHARE, MLC_WAITING_SOURCE, NO, STATUS_LABEL, STATUS_SYMBOL, UNSURE, YES, Profile, SongAnswers, build_health,
     MLC_HISTORICAL_SOURCE, MLC_HISTORICAL_UNPAID, MONEY_NOTE, PAY_PER_MILLION_STREAMS, PAY_RATE_LABEL,
@@ -46,8 +48,19 @@ STEPS = ["Your songs", "Copyright check", "Royalty checks", "Your plan", "Report
 COPYRIGHT_LABELS = {
     "registered": "Registered", "possible_match": "Possible match, please confirm",
     "renewal_found": "Pre-1978: renewal found", "public_domain": "Public domain (US)",
-    "not_found": "No registration found",
+    "not_found": "No match found, check the spelling",
 }
+BASIS_LABELS = {  # possible matches, by why they matched
+    "writer_mismatch": "Title found, different writers", "no_writer": "Title found, no writer entered",
+    "near_title": "Close title found, check the spelling",
+}
+
+
+def copyright_label(r) -> str:
+    """The Step 2 label, from the same report as the text under it."""
+    label = BASIS_LABELS.get(r.match_basis, COPYRIGHT_LABELS[r.status]) if r.status == "possible_match" \
+        else COPYRIGHT_LABELS[r.status]
+    return f"⚠️ {label}" if r.warnings else label
 ANSWER_LABELS = {YES: "Yes", NO: "No", UNSURE: "Not sure"}
 TEMPLATE = ("title,writers,year,country\n"
             "My First Song,Your Name; Co-writer Name,2024,US\n"
@@ -255,7 +268,8 @@ elif ss.step == 0:
                 "See where your songs stand in about 15 minutes.")
     st.html(place_cards_html())
     st.markdown(f"📊 **{MLC_WAITING_SHARE} streaming royalties** at the MLC is still waiting to be matched or "
-                f"claimed. ([MLC, 2025]({MLC_WAITING_SOURCE}))")
+                f"claimed. ([MLC, 2025]({MLC_WAITING_SOURCE})) Checking your songs is how you find out whether "
+                "any of yours are among them.")
     with st.expander("New here? How it works"):
         show_howto()
     st.markdown(
@@ -290,6 +304,14 @@ elif ss.step == 0:
                            "text/html")
 
     st.subheader("About you")
+    ss.for_someone = st.checkbox("I'm checking songs for someone else (an artist, client or co-writer)",
+                                 value=ss.get("for_someone", False), key="for_someone_box")
+    if ss.for_someone:
+        st.caption("Answer the questions below for them, and share the results with them. Only they (or "
+                   "their publisher) can register or claim. The results are guidance about what records show, "
+                   "not a statement that money is owed to anyone.")
+        ss.permission = st.checkbox("They've given me permission to check their songs",
+                                    value=ss.get("permission", False), key="permission_box")
     p = ss.profile
     p.writes = st.checkbox("I wrote or co-wrote these songs", value=p.writes)
     p.performs = st.checkbox("I perform on the recordings", value=p.performs)
@@ -306,7 +328,7 @@ elif ss.step == 0:
                                     help="Separate names with ;. Any script works: 김민수, अरिजीत सिंह or "
                                          "やまだ たろう match their Latin spellings too.")
             c1, c2 = st.columns(2)
-            year = c1.number_input("Year first released", min_value=1800, max_value=2100, value=None, step=1,
+            year = c1.number_input("Year first released", min_value=1800, max_value=datetime.date.today().year, value=None, step=1,
                                    placeholder="e.g. 2024")
             country = c2.text_input("Country first released", value="US", max_chars=60,
                                     help="Songs first released in India, South Korea or Japan also get a "
@@ -318,10 +340,18 @@ elif ss.step == 0:
             elif len(ss.songs) >= MAX_SONGS:
                 st.warning(f"You can check up to {MAX_SONGS} songs at a time.")
             else:
+                if not writers.strip():
+                    st.warning("No writers entered. We'll still check the title, but we can't confirm a record "
+                               "is yours without them.")
+                if any(s["title"].strip().lower() == title.strip().lower() for s in ss.songs):
+                    st.info(f"\"{title.strip()}\" is already in your list. Each one is checked on its own.")
                 ss.songs.append({"title": title.strip(), "writers": writers.strip(),
                                  "year": int(year) if year else "", "country": country.strip()})
     with uploaded:
         st.download_button("Download the song list template (CSV)", TEMPLATE, "songs_template.csv", "text/csv")
+        with st.expander("Lots of songs? Build your list with AI"):
+            st.write(BULK_LIST_TIPS)
+            st.code(BULK_LIST_PROMPT, language=None)
         upload = st.file_uploader("CSV with columns title, writers, year, country", type="csv")
         if upload and st.button("Add songs from this file"):
             rows = list(csv.DictReader(io.StringIO(upload.getvalue().decode("utf-8-sig"))))
@@ -346,7 +376,11 @@ elif ss.step == 0:
             ss.songs.clear()
             st.rerun()
     ss.consent = st.checkbox("I've read the privacy note. Check my songs.", value=ss.consent, key="consent_box")
-    if st.button("Next: copyright check →", type="primary", disabled=not (ss.songs and ss.consent)):
+    needs_permission = ss.get("for_someone") and not ss.get("permission")
+    if needs_permission:
+        st.caption("To check someone else's songs, tick that they've given you permission.")
+    if st.button("Next: copyright check →", type="primary",
+                 disabled=not (ss.songs and ss.consent) or bool(needs_permission)):
         sync_answers()
         go(1)
         st.rerun()
@@ -357,15 +391,19 @@ elif ss.step == 1:
     coached = ss.get("coached", {})
     st.markdown("**Copyright Office: checked for you.** It doesn't pay, but it's the official record that you "
                 "own your songs. Next: the three places that pay you.")
-    if not demo and data_through():
-        st.caption(f"Records through {data_through()}.")
-    by_title = {s.get("title"): s for s in coached.get("songs", [])}
+    through = data_through() if not demo else ""
+    st.info("**What's automatic:** only this Copyright Office check. "
+            + (f"Our copy of its records stops at {through}, so anything registered later won't show here. "
+               if through else "This demo uses a small sample of records. ")
+            + "The MLC, PRO and SoundExchange checks on the next step are done by you, on their own sites.")
+    explained = explanations_for(reports, coached)
     if coached.get("fallback_reason"):
         st.caption("AI explanations aren't available right now, so you're seeing our standard explanations. "
                    "The check results are the same.")
-    for r in reports:
-        with st.expander(f"{r.title}: {COPYRIGHT_LABELS[r.status]}"):
-            c = by_title.get(r.title, {})
+    for r, c in zip(reports, explained):
+        with st.expander(f"{r.title}: {copyright_label(r)}"):
+            for w in r.warnings:
+                st.warning(w)
             st.markdown(f"**What we found:** {c.get('what_we_found', r.reason)}")
             if c.get("next_step"):
                 st.markdown(f"**Next step:** {c['next_step']}")
@@ -394,7 +432,8 @@ elif ss.step == 2:
     p = ss.profile
     st.markdown("Each **Search** button opens the official site with your song filled in. Look, then answer. "
                 "Not sure? That's fine.")
-    st.caption(f"Results open on the official sites. {APP_NAME} never sees them.")
+    st.caption(f"Results open on the official sites. {APP_NAME} never sees them. These three checks aren't "
+               "automatic yet: you look yourself up and tell us what you find.")
     if not (p.writes or p.performs or p.owns_masters):
         st.warning("Go back and tick at least one box under \"About you\".")
 

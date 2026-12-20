@@ -79,3 +79,31 @@ ARRANGEMENT_MARKERS = (" arr ", " arranged ", "arrangement", " arr.", "accordion
 def is_arrangement(record_title: str | None, claimant: str | None) -> bool:
     text = f" {(record_title or '').lower()} {(claimant or '').lower()} "
     return any(marker in text for marker in ARRANGEMENT_MARKERS) or "on arr" in text
+
+
+# Words that mark a version of a song rather than a different song: "Creep (Acoustic)", "Hello - Live".
+_VERSION_WORDS = (r"acoustic|live|remix(?:ed)?|mix|edit|version|demo|instrumental|remaster(?:ed)?|unplugged|extended|"
+                  r"radio|explicit|clean|mono|stereo|karaoke|reprise|single|session|stripped|piano|orchestral|"
+                  r"feat\.?|ft\.?|featuring")
+_VERSION_TAG = re.compile(r"\s*[(\[][^()\[\]]*\b(?:" + _VERSION_WORDS + r")\b[^()\[\]]*[)\]]", re.I)
+_VERSION_DASH = re.compile(r"\s+[-–—]\s+[^-–—]*\b(?:" + _VERSION_WORDS + r")\b[^-–—]*$", re.I)
+
+
+def strip_version(title: str | None) -> str:
+    """The song title without version tags: "Creep (Acoustic)" -> "Creep", "Hello - Live at Wembley" -> "Hello".
+
+    Only brackets or a dash part holding a version word are removed, so "Sweet Dreams (Are Made of This)"
+    keeps its subtitle.
+    """
+    text = _VERSION_DASH.sub("", _VERSION_TAG.sub("", title or ""))
+    return text.strip() or (title or "").strip()
+
+
+def writer_names(writers: str | None) -> list[tuple[str, str]]:
+    """(first name, surname) for each writer in "Kurt Cobain; Dave Grohl". One-word names have no first name."""
+    out: list[tuple[str, str]] = []
+    for part in re.split(r"[;,]| and | & ", writers or ""):
+        words = norm(re.sub(r"\(.*?\)", "", part)).split()
+        if words:
+            out.append((words[0] if len(words) > 1 else "", words[-1]))
+    return out
