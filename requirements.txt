@@ -3,7 +3,7 @@
 # merge one only after the tests pass on it.
 anthropic==2.20.0
 duckdb==2.0.1
-rapidfuzz==3.14.7
+rapidfuzz==4.0.0
 anyascii==0.3.3
 requests==2.34.2
 pyyaml==6.0.4
