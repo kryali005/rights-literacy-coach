@@ -1,7 +1,7 @@
 # Exact versions, tested together. The hosted app installs these every time it starts,
 # so pinning stops a surprise upgrade from breaking the pilot. Dependabot proposes updates;
 # merge one only after the tests pass on it.
-anthropic==2.20.0
+anthropic==2.22.0
 duckdb==2.0.1
 rapidfuzz==3.14.7
 anyascii==0.3.3
