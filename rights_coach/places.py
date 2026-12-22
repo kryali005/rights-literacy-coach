@@ -60,7 +60,7 @@ PLACES = {
     "copyright": Place(
         key="copyright",
         name="US Copyright Office",
-        pays="Pays nothing, but is the official record that you own your songs, and lets you act if they're copied.",
+        pays="Pays nothing, but is the official public record of song registrations, and a registration helps you act if a song is copied.",
         who="The owners of the song and of the recording (two separate registrations).",
         search_url="https://publicrecords.copyright.gov/",
         search_label="Open the Copyright Office live records",

@@ -30,7 +30,8 @@ except Exception:
 
 from rights_coach.brand import (APP_NAME, DISCLAIMER, FOOTER, HOWTO_STEPS, HOWTO_TIPS, HOWTO_WHAT,  # noqa: E402
                                 HOWTO_WHY, MADE_BY, PLACE_CARDS, REACH_NOTE, TAGLINE, BULK_LIST_PROMPT,
-                                BULK_LIST_TIPS, terms_sections)
+                                BULK_LIST_TIPS, AI_LABEL, CONSENT_LABEL, PRIVACY_URL, TERMS_UPDATED,
+                                terms_sections)
 from rights_coach.coach import explain, explanations_for  # noqa: E402
 from rights_coach.health import (  # noqa: E402
     MAX_SONGS, MLC_WAITING_SHARE, MLC_WAITING_SOURCE, NO, STATUS_LABEL, STATUS_SYMBOL, UNSURE, YES, Profile, SongAnswers, build_health,
@@ -176,6 +177,14 @@ def show_howto() -> None:
     st.markdown("**How to use it.**\n\n" + "\n".join(
         f"{i}. {STEP_ICONS[i - 1]} **{name}.** {text}" for i, (name, text) in enumerate(HOWTO_STEPS, 1)))
     st.markdown("**Tips.**\n\n" + "\n".join(f"- {t}" for t in HOWTO_TIPS))
+
+
+def show_terms_text() -> None:
+    for heading, text in terms_sections(data_through() if not demo else ""):
+        st.markdown(f"**{heading}.** {text}")
+    st.caption(f"Last updated {TERMS_UPDATED}.")
+
+
 ss = st.session_state
 ss.setdefault("step", 0)
 ss.setdefault("songs", [])
@@ -249,9 +258,7 @@ if demo:
 # ---------- About and Terms page ----------
 if ss.get("show_terms"):
     st.header("About and Terms")
-    for heading, text in terms_sections(data_through() if not demo else ""):
-        st.markdown(f"**{heading}.** {text}")
-    st.caption("Last updated December 15, 2026.")
+    show_terms_text()
     if st.button("← Back to my check", key="terms_close"):
         ss.show_terms = False
         st.rerun()
@@ -273,16 +280,20 @@ elif ss.step == 0:
     with st.expander("New here? How it works"):
         show_howto()
     st.markdown(
-        "**Privacy:** we don't store your songs or answers. Save your checklist to come back later. "
-        "With AI explanations on, titles and writer names go to Anthropic's API. "
-        "[Details](https://github.com/kryali005/rights-literacy-coach/blob/master/PRIVACY.md)")
+        "**Privacy:** we don't save your songs or answers. Save your checklist to come back later. "
+        "Search buttons send the title, and sometimes a writer's name, to the official site you open. "
+        "With AI explanations on, titles, writer names, years, countries and check results go to Anthropic's API. "
+        f"[Details]({PRIVACY_URL})")
+    with st.expander("Read the Terms"):
+        show_terms_text()
     if os.environ.get("FEEDBACK_URL", "").startswith("https://"):
         st.markdown(f"Feedback? Use the [private form]({os.environ['FEEDBACK_URL']}). "
                     "Please don't post songs in public GitHub issues.")
 
     with st.expander("Coming back? Load your saved checklist"):
         saved = st.file_uploader("Your rights_check_checklist.json file", type="json", key="resume_file")
-        if saved and st.button("Load my checklist"):
+        resume_ok = st.checkbox(CONSENT_LABEL, value=ss.consent, key="resume_consent_box")
+        if saved and st.button("Load my checklist", disabled=not resume_ok):
             try:
                 songs, profile, answers, done = from_checklist(saved.getvalue().decode("utf-8-sig"))
             except ValueError as e:
@@ -375,7 +386,7 @@ elif ss.step == 0:
         if b2.button("Clear list"):
             ss.songs.clear()
             st.rerun()
-    ss.consent = st.checkbox("I've read the privacy note. Check my songs.", value=ss.consent, key="consent_box")
+    ss.consent = st.checkbox(f"{CONSENT_LABEL} Check my songs.", value=ss.consent, key="consent_box")
     needs_permission = ss.get("for_someone") and not ss.get("permission")
     if needs_permission:
         st.caption("To check someone else's songs, tick that they've given you permission.")
@@ -389,8 +400,8 @@ elif ss.step == 0:
 elif ss.step == 1:
     reports = current_reports()
     coached = ss.get("coached", {})
-    st.markdown("**Copyright Office: checked for you.** It doesn't pay, but it's the official record that you "
-                "own your songs. Next: the three places that pay you.")
+    st.markdown("**Copyright Office: checked for you.** It doesn't pay, but it's the official public "
+                "record of song registrations. Next: the three places that pay you.")
     through = data_through() if not demo else ""
     st.info("**What's automatic:** only this Copyright Office check. "
             + (f"Our copy of its records stops at {through}, so anything registered later won't show here. "
@@ -400,6 +411,8 @@ elif ss.step == 1:
     if coached.get("fallback_reason"):
         st.caption("AI explanations aren't available right now, so you're seeing our standard explanations. "
                    "The check results are the same.")
+    if coached.get("mode") == "ai":
+        st.caption(AI_LABEL)
     for r, c in zip(reports, explained):
         with st.expander(f"{r.title}: {copyright_label(r)}"):
             for w in r.warnings:
@@ -432,7 +445,8 @@ elif ss.step == 2:
     p = ss.profile
     st.markdown("Each **Search** button opens the official site with your song filled in. Look, then answer. "
                 "Not sure? That's fine.")
-    st.caption(f"Results open on the official sites. {APP_NAME} never sees them. These three checks aren't "
+    st.caption(f"Results open on the official sites. {APP_NAME} never sees them. The link gives "
+               "the MLC and Songview your song title and the first writer's name. These three checks aren't "
                "automatic yet: you look yourself up and tell us what you find.")
     if not (p.writes or p.performs or p.owns_masters):
         st.warning("Go back and tick at least one box under \"About you\".")

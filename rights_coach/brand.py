@@ -18,7 +18,7 @@ PLACE_CARDS = [
     ("The MLC", "Streaming and download royalties for songwriters", NAVY, "#E6ECF2"),
     ("SoundExchange", "Digital radio royalties for performers and recording owners", GREEN, "#EEF8E6"),
     ("Your PRO", "Performance royalties: radio, TV, venues, streaming", GRAY, "#F1F2F3"),
-    ("Copyright Office", "No pay, but the official record that you own your songs", NAVY, "#E6ECF2"),
+    ("Copyright Office", "No pay, but the official public record of song registrations", NAVY, "#E6ECF2"),
 ]
 
 REACH_NOTE = ("Royalty Reach counts the places each song is set up to be paid. "
@@ -47,36 +47,60 @@ HOWTO_TIPS = [
 
 # ---------- About and Terms (shown in the footer of every page and on the About and Terms page) ----------
 CONTACT_EMAIL = "rightscheck.pilot@gmail.com"
+OPERATOR = "Kavita Ryali"                 # who runs the app; same name as in LICENSE
+TERMS_UPDATED = "December 21, 2026"       # change this and the date in PRIVACY.md whenever either text changes
+PRIVACY_URL = "https://github.com/kryali005/rights-literacy-coach/blob/master/PRIVACY.md"
+CONSENT_LABEL = ("I've read the privacy note and agree to the Terms. I'm 18 or over, or 13 to 17 with a parent's "
+                 "or guardian's permission.")
+AI_LABEL = "🤖 These explanations were written by AI and can contain mistakes. Check them against the official records."
 FOOTER = (f"{APP_NAME} is a free educational tool, guidance only and not legal advice. It isn't affiliated "
-          "with or endorsed by the MLC, ASCAP, BMI, SESAC, GMR, SoundExchange or the US Copyright Office. "
-          "Records may be incomplete or out of date: always confirm with the official source.")
-NOT_AFFILIATED = ("JiyaCues isn't affiliated with or endorsed by the MLC, ASCAP, BMI, SESAC, GMR, SoundExchange "
-                  "or the US Copyright Office. Their names are used only to point you to official sources.")
+          "with or endorsed by the MLC, ASCAP, BMI, SESAC, GMR, SoundExchange, the US Copyright Office or any "
+          "other organization it names. Records may be incomplete or out of date: always confirm with the "
+          "official source.")
+NOT_AFFILIATED = ("JiyaCues isn't affiliated with or endorsed by the MLC, ASCAP, BMI, SESAC, GMR, SoundExchange, "
+                  "the US Copyright Office or any other organization it names. Their names are used only to "
+                  "point you to official sources and help.")
 
 
 def terms_sections(data_through: str = "") -> list[tuple[str, str]]:
     """The About and Terms page: (heading, text) pairs. data_through is the Copyright Office snapshot date."""
     through = f" Our copy of Copyright Office records covers registrations through {data_through}." if data_through else ""
     return [
+        ("Who runs it", f"{APP_NAME} is run by {OPERATOR} as an independent, non-commercial project. \"We\" means "
+                        f"that project. Contact: {CONTACT_EMAIL}."),
+        ("Agreeing to these terms", "By ticking the box before your check, you agree to these terms. If you don't "
+                                    "agree, please don't use the tool."),
         ("Educational purpose", f"{APP_NAME} is a free educational tool. It doesn't collect royalties, register "
-                                "songs or act on your behalf. Guidance only, not legal advice."),
+                                "songs or act on your behalf. Guidance only, not legal advice. For contracts, "
+                                "splits or disputes, talk to a lawyer."),
         ("No relationship", f"Using {APP_NAME} doesn't create a lawyer-client, agent or manager relationship."),
         ("Not affiliated", NOT_AFFILIATED.replace("JiyaCues", APP_NAME)),
-        ("Data accuracy", "Records come from public sources and may be incomplete or out of date. Always confirm "
-                          "with the official source." + through),
-        ("AI explanations", "Some explanations are written by AI and can contain mistakes. The facts come from "
-                            "official records and the app's own rules, never from AI."),
+        ("Data accuracy", "Records come from public sources and may be incomplete or out of date. A match, or no "
+                          "match, isn't proof of who owns a song. Always confirm with the official source." + through),
+        ("What you enter", "Enter only songs you wrote, perform on, own or have permission to check. Leave out "
+                           "contracts, earnings, bank details and anything confidential. Co-writers' names are "
+                           "their personal details."),
+        ("Checking for someone else", "Check another person's songs only with their permission, and share the "
+                                      "results with them. Results are guidance about what records show, not a "
+                                      "statement that money is owed to anyone."),
+        ("AI explanations", "Some explanations are written by AI, are labeled that way, and can contain mistakes. "
+                            "The check results come from official records, your own answers and the app's rules, "
+                            "never from AI."),
         ("Royalty amounts", "Dollar ranges are rough guidance from published averages, not actuals and not a "
                             "promise of payment. Verify them with each royalty registration source."),
+        ("Other sites", "Search buttons open official sites with your song title, and sometimes a writer's name, "
+                        "filled in. Those sites have their own terms and privacy policies."),
         ("No warranty or liability", "Provided as is, without warranties of any kind. We aren't liable for "
                                      "decisions made using this tool."),
-        ("Privacy", f"{APP_NAME} stores nothing you enter: your songs, answers and anything you copy in stay in "
-                    "this browser tab and are gone when you close it, unless you download your own checklist "
-                    "file. If AI explanations are turned on, song titles, writer names, years and the check "
-                    "results are sent to Anthropic's API to write them. The feedback form is separate and keeps "
-                    f"only what you choose to send. Questions or removal requests: {CONTACT_EMAIL}."),
+        ("Privacy", f"{APP_NAME} doesn't save your songs, answers or anything you copy in. They are processed on "
+                    "our hosting provider's servers while your page is open, then discarded, unless you download "
+                    "your own checklist file. If AI explanations are turned on, song titles, writer names, years, "
+                    "countries and the check results are sent to Anthropic's API to write them. The feedback form "
+                    f"is separate and keeps only what you choose to send. [Full privacy note]({PRIVACY_URL}). "
+                    f"Questions or removal requests: {CONTACT_EMAIL}."),
         ("Age", f"For users 18 and over, or 13 to 17 with a parent's or guardian's permission. {APP_NAME} is not "
                 "for children under 13."),
+        ("Changes", "We may update these terms. The date below shows the latest version."),
     ]
 
 

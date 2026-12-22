@@ -106,3 +106,37 @@ def test_bulk_list_prompt_asks_for_the_template_columns_only():
     assert "title,writers,year,country" in BULK_LIST_PROMPT and "Don't guess" in BULK_LIST_PROMPT
     assert "bank details" in BULK_LIST_PROMPT and "200 songs" in BULK_LIST_TIPS
     assert "$" not in BULK_LIST_PROMPT + BULK_LIST_TIPS
+
+
+def test_terms_are_agreed_before_any_check():
+    from rights_coach.brand import CONSENT_LABEL
+    at = AppTest.from_file("../app/streamlit_app.py", default_timeout=60).run()
+    _button(at, "Try it with sample songs").click().run()
+    assert "agree to the Terms" in at.checkbox(key="consent_box").label and "18 or over" in CONSENT_LABEL
+    assert _button(at, "Next: copyright").disabled
+    assert any(e.label == "Read the Terms" for e in at.expander)
+    assert not at.checkbox(key="resume_consent_box").value      # loading a checklist needs its own yes
+
+
+def test_ai_written_text_is_labeled(monkeypatch):
+    import rights_coach.coach as coach
+    from rights_coach.brand import AI_LABEL
+    for mode, shown in (("ai", True), ("template", False)):
+        monkeypatch.setattr(coach, "explain",
+                            lambda reports, *a, _m=mode, **k: {**coach.explain_offline(reports), "mode": _m})
+        at = AppTest.from_file("../app/streamlit_app.py", default_timeout=60).run()
+        _button(at, "Try it with sample songs").click().run()
+        at.checkbox(key="consent_box").check().run()
+        _button(at, "Next: copyright").click().run()
+        assert not at.exception
+        assert any(AI_LABEL in c.value for c in at.caption) is shown
+
+
+def test_privacy_note_and_terms_say_the_same_thing():
+    from pathlib import Path
+    from rights_coach.brand import CONTACT_EMAIL, OPERATOR, TERMS_UPDATED, terms_sections
+    note = (Path(__file__).resolve().parent.parent / "PRIVACY.md").read_text(encoding="utf-8")
+    terms = " ".join(t for _, t in terms_sections())
+    assert f"Last updated {TERMS_UPDATED}" in note
+    for fact in (CONTACT_EMAIL, OPERATOR, "Anthropic", "hosting provider's servers", "countries"):
+        assert fact in note and fact in terms
