@@ -8,6 +8,6 @@ anyascii==0.3.3
 requests==2.34.2
 pyyaml==6.0.4
 python-dotenv==1.2.4
-streamlit==1.68.0
+streamlit==1.69.0
 mcp==2.3.0
 pytest==9.2.0
